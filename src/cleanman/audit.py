@@ -1,53 +1,54 @@
-def quick(df):
+def scan(df, iqr_factor=1.5):
     """
-    Prints a quick audit of the DataFrame: dimensions, exact duplicates,
+    Prints a spaced and readable audit of the DataFrame: dimensions, exact duplicates,
     missing values (NaN) per column, and outlier detection (IQR method).
     """
-    print("=== QUICK DATAFRAME AUDIT ===")
-    print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
+    print("\n========================================")
+    print("         DATA FRAME SCAN          ")
+    print("========================================\n")
 
-    # 1. Exact duplicates
-    nb_duplicates = df.duplicated().sum()
-    print(f"Exact duplicates: {nb_duplicates}\n")
+    print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns")
+    print(f"Exact duplicates: {df.duplicated().sum()}\n")
 
-    # 2. Missing values (NaN) per column
+    # 1. Missing values (NaN)
     print("--- Missing Values (NaN) ---")
     missing = df.isna().sum()
     missing = missing[missing > 0]
 
     if len(missing) == 0:
-        print("No missing values found.\n")
+        print("  No missing values found.\n")
     else:
         for col, count in missing.items():
             pct = (count / len(df)) * 100
-            print(f"Column '{col}': {count} missing ({pct:.1f}%)")
+            print(f"  • {col:<15} : {count} missing ({pct:.1f}%)")
         print()
 
-    # 3. Outlier detection on numeric columns
+    # 2. Outlier detection
     num_cols = df.select_dtypes(include=["number"]).columns
+    print(f"--- Outlier Detection (IQR Method, {iqr_factor}x) ---")
 
     if len(num_cols) == 0:
-        print("No numeric columns found for outlier detection.")
+        print("  No numeric columns found.\n")
         return
 
-    print("--- Outlier Detection (IQR Method) ---")
     no_outliers = True
-
     for col in num_cols:
         q1 = df[col].quantile(0.25)
         q3 = df[col].quantile(0.75)
         iqr = q3 - q1
 
-        lower_bound = q1 - 1.5 * iqr
-        upper_bound = q3 + 1.5 * iqr
+        lower_bound = q1 - iqr_factor * iqr
+        upper_bound = q3 + iqr_factor * iqr
 
         outliers = df[(df[col] < lower_bound) | (df[col] > upper_bound)][col]
 
         if len(outliers) > 0:
             no_outliers = False
-            print(
-                f"Column '{col}': {len(outliers)} outlier(s) -> Values: {outliers.tolist()}"
-            )
+            examples = outliers.head(5).tolist()
+            suffix = "..." if len(outliers) > 5 else ""
+            print(f"  • {col:<15} : {len(outliers)} outlier(s) -> {examples} {suffix}")
 
     if no_outliers:
-        print("No outliers detected across numeric columns.")
+        print("  No outliers detected.")
+
+    print("\n" + "-" * 40 + "\n")

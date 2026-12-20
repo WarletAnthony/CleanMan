@@ -1,2 +1,2 @@
-from .audit import quick
+from .audit import scan
 from .text import doubles

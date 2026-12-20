@@ -1,14 +1,19 @@
-import pandas as pd
+import seaborn as sns
 
-import cleanman as cm  # ou : import cleanman as bold
+import cleanman as bold
 
-df = pd.DataFrame(
-    {
-        "ville": ["Paris", "Paris", None, "Marseille", "Nice"],
-        "age": [25, 25, 32, 145, None],
-        "salaire": [2500, 2500, 2800, 3000, 55000],
-    }
-)
+# 1. Charger les 53 940 lignes du jeu de données 'diamonds'
+df = sns.load_dataset("diamonds")
 
-cm.quick(df)
-df = cm.doubles(df, "ville")
+# 2. Lancer ton audit rapide à grande échelle !
+bold.quick(df)
+
+df["cut"] = df["cut"].astype(str)
+
+# 3. Glisser quelques fautes de frappe dans la colonne 'cut' (qualité de taille)
+df.loc[0, "cut"] = "ideal "
+df.loc[1, "cut"] = "PREMIUM"
+df.loc[2, "cut"] = "Very-Good"
+
+# 4. Nettoyer avec doubles()
+df = bold.doubles(df, "cut")
