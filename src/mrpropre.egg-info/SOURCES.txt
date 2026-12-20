@@ -1,0 +1,10 @@
+README.md
+pyproject.toml
+src/cleanman/__init__.py
+src/cleanman/audit.py
+src/cleanman/texte.py
+src/mrpropre.egg-info/PKG-INFO
+src/mrpropre.egg-info/SOURCES.txt
+src/mrpropre.egg-info/dependency_links.txt
+src/mrpropre.egg-info/requires.txt
+src/mrpropre.egg-info/top_level.txt

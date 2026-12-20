@@ -1,0 +1,7 @@
+Metadata-Version: 2.4
+Name: mrpropre
+Version: 0.1.0
+Summary: L'outil de nettoyage de données qui fait briller vos DataFrames
+Requires-Python: >=3.8
+Description-Content-Type: text/markdown
+Requires-Dist: pandas
