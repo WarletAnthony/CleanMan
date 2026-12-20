@@ -6,7 +6,7 @@ import cleanman as bold
 df = sns.load_dataset("diamonds")
 
 # 2. Lancer ton audit rapide à grande échelle !
-bold.quick(df)
+bold.scan(df)
 
 df["cut"] = df["cut"].astype(str)
 

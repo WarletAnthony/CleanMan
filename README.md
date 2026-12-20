@@ -57,12 +57,12 @@ Exact duplicates: 0
 ----------------------------------------
 ```
 
-### 2. Standardize Text & Wipe Out Hidden Duplicates (`doubles`)
-Tired of `"ville d'argent"`, `"Ville d Argent"`, and `"U.S.A."` being treated as different categories? `doubles()` works on **one or multiple columns** at once: it removes accents and punctuation, merges acronyms, trims extra spaces, formats every word in Title Case, and prints a clean Before/After summary.
+### 2. Standardize Text & Wipe Out Hidden Duplicates (`text`)
+Tired of `"ville d'argent"`, `"Ville d Argent"`, and `"U.S.A."` being treated as different categories? `text()` works on **one or multiple columns** at once: it removes accents and punctuation, merges acronyms, trims extra spaces, formats every word in Title Case, and prints a clean Before/After summary.
 
 ```python
-df = bold.doubles(df, 'city')
-# Or multiple columns at once: df = bold.doubles(df, ['city', 'country'])
+df = bold.text(df, 'city')
+# Or multiple columns at once: df = bold.text(df, ['city', 'country'])
 ```
 
 **Output:**
@@ -82,7 +82,7 @@ df = bold.doubles(df, 'city')
 
 ## 🛠️ Roadmap
 - [x] Instant dataset scan with adjustable IQR threshold (`scan`)
-- [x] Multi-column text standardization & acronym merging (`doubles`)
+- [x] Multi-column text standardization & acronym merging (`text`)
 - [ ] Smart missing values (`NaN`) handler
 - [ ] Automated currency & date format cleaner
 
