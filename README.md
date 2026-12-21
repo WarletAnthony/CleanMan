@@ -1,6 +1,8 @@
 # 🧼 CleanMan
 
-**CleanMan** is a lightweight, fast, and readable Python library designed to automate the repetitive initial audit and text standardization steps of Data Analysis workflows on Pandas DataFrames.
+Because Data Analysts spend 80% of their time cleaning messy datasets instead of analyzing them.
+
+`cleanman` is a lightweight Python toolkit built on top of pandas to scan your DataFrames in one second and standardize messy text columns effortlessly.
 
 Built with zero heavy dependencies (only `pandas`), it runs in milliseconds on datasets of tens of thousands of rows.
 
@@ -15,6 +17,8 @@ pip install cleanman
 ---
 
 ## ⚡ Quick Start (Reproducible Example)
+
+Import `cleanman` (we recommend `import cleanman as bold` for maximum cleaning power):
 
 Copy and paste this snippet to test **CleanMan** on Seaborn's `diamonds` dataset (53,940 rows):
 
