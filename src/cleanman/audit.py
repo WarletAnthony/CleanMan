@@ -11,13 +11,15 @@ def scan(
     if exclude is None:
         exclude = []
 
-    print("\n" + "=" * 50)
-    print("DATA FRAME SCAN".center(50))
+    print("\n⏳ Scanning DataFrame...", end="", flush=True)
+
+    print("\r\033[K" + "=" * 50)
+    print("🧼 DATA FRAME SCAN".center(50))
     print("=" * 50 + "\n")
 
-    print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
+    print(f"📐 Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
     print()
-    print("=== Columns & Types ===".center(50))
+    print("📋 === Columns & Types ===".center(45))
     print()
     for col, dtype in df.dtypes.items():
         non_null = df[col].dropna()
@@ -33,15 +35,15 @@ def scan(
     print()
 
     # 1. Exact duplicates
-    print("=== Exact Duplicates ===".center(50))
+    print("👯 === Exact Duplicates ===".center(45))
     print()
     duplicates = df[df.duplicated]
     nb_dup = len(duplicates)
 
     if nb_dup == 0:
-        print("  No exact duplicates found.\n")
+        print(" ✅ No exact duplicates found.\n")
     else:
-        print(f"  {nb_dup} exact duplicate row(s) found:\n")
+        print(f" ⚠️ {nb_dup} exact duplicate row(s) found:\n")
         for idx, row in duplicates.head(5).iterrows():
             preview = ", ".join([f"{k}={v}" for k, v in list(row.items())[:4]])
             print(f"    • Row {idx:<5} : {preview} ...")
@@ -50,17 +52,17 @@ def scan(
         print()
 
     # 2. Missing values (NaN)
-    print("=== Missing Values (NaN) ===".center(50))
+    print("🕳️ === Missing Values (NaN) ===".center(45))
     print()
     missing = df.isna().sum()
     missing = missing[missing > 0]
 
     if len(missing) == 0:
-        print("  No missing values found.\n")
+        print(" ✅ No missing values found.\n")
     else:
         for col, count in missing.items():
             pct = (count / len(df)) * 100
-            print(f"  • {col:<25} : {count} missing ({pct:.1f}%)")
+            print(f"  ⚠️ {col:<25} : {count} missing ({pct:.1f}%)")
         print()
 
     # 3. Outlier detection
@@ -69,7 +71,7 @@ def scan(
         for col in df.select_dtypes(include=["number"]).columns
         if col not in exclude
     ]
-    print(f"=== Outlier Detection (IQR Method, {iqr_factor}x) ===".center(40))
+    print(f"📈 === Outlier Detection (IQR, {iqr_factor}x) ===".center(45))
     print()
 
     if len(num_cols) == 0:
@@ -92,9 +94,9 @@ def scan(
             no_outliers = False
             examples = outliers.head(5).tolist()
             suffix = "..." if len(outliers) > 5 else ""
-            print(f"  • {col:<25} : {len(outliers)} outlier(s) -> {examples} {suffix}")
+            print(f"  ⚠️ {col:<25} : {len(outliers)} outlier(s) -> {examples} {suffix}")
 
     if no_outliers:
-        print("  No outliers detected.")
+        print(" ✅ No outliers detected.")
 
     print("\n" + "-" * 40 + "\n")
