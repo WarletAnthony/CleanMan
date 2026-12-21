@@ -5,21 +5,37 @@ def scan(
     df: pd.DataFrame, iqr_factor: float = 1.5, exclude: list[str] | None = None
 ) -> None:
     """
-    Prints a spaced and readable audit of the DataFrame: dimensions, exact duplicates,
-    missing values (NaN) per column, and outlier detection (IQR method).
+    Prints a readable audit of the DataFrame: preview, dimensions, exact duplicates,
+    missing values (NaN), and outlier detection (IQR method).
     """
     if exclude is None:
         exclude = []
 
-    print("\n========================================")
-    print("            DATA FRAME SCAN             ")
-    print("========================================\n")
+    print("\n" + "=" * 50)
+    print("DATA FRAME SCAN".center(50))
+    print("=" * 50 + "\n")
 
     print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
+    print()
+    print("=== Columns & Types ===".center(50))
+    print()
+    for col, dtype in df.dtypes.items():
+        non_null = df[col].dropna()
+        example = non_null.iloc[0] if len(non_null) > 0 else "Empty"
+        if str(dtype) == "category":
+            nb_unique = df[col].nunique()
+            print(
+                f"  • {col:<25} : {dtype!s:<10}, {nb_unique} unique values (e.g., {example})"
+            )
+        else:
+            print(f"  • {col:<25} : {dtype!s:<10} (e.g., {example})")
+    print()
+    print()
 
     # 1. Exact duplicates
-    print("--- Exact Duplicates ---")
-    duplicates = df[df.duplicated(keep="first")]
+    print("=== Exact Duplicates ===".center(50))
+    print()
+    duplicates = df[df.duplicated]
     nb_dup = len(duplicates)
 
     if nb_dup == 0:
@@ -27,7 +43,6 @@ def scan(
     else:
         print(f"  {nb_dup} exact duplicate row(s) found:\n")
         for idx, row in duplicates.head(5).iterrows():
-            # Afficher un aperçu condensé des 4 premières colonnes de la ligne
             preview = ", ".join([f"{k}={v}" for k, v in list(row.items())[:4]])
             print(f"    • Row {idx:<5} : {preview} ...")
         if nb_dup > 5:
@@ -35,7 +50,8 @@ def scan(
         print()
 
     # 2. Missing values (NaN)
-    print("--- Missing Values (NaN) ---")
+    print("=== Missing Values (NaN) ===".center(50))
+    print()
     missing = df.isna().sum()
     missing = missing[missing > 0]
 
@@ -53,7 +69,8 @@ def scan(
         for col in df.select_dtypes(include=["number"]).columns
         if col not in exclude
     ]
-    print(f"--- Outlier Detection (IQR Method, {iqr_factor}x) ---")
+    print(f"=== Outlier Detection (IQR Method, {iqr_factor}x) ===".center(40))
+    print()
 
     if len(num_cols) == 0:
         print("  No numeric columns found.")
