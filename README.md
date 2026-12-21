@@ -1,45 +1,55 @@
-🧼 CleanMan
+# 🧼 CleanMan
 
-CleanMan is a lightweight, fast, and readable Python library designed to automate the repetitive initial audit and text standardization steps of Data Analysis workflows on Pandas DataFrames.
-Built with zero heavy dependencies (only pandas), it runs in milliseconds on datasets of tens of thousands of rows.
+**CleanMan** is a lightweight, fast, and readable Python library designed to automate the repetitive initial audit and text standardization steps of Data Analysis workflows on Pandas DataFrames.
 
-🚀 Installation
+Built with zero heavy dependencies (only `pandas`), it runs in milliseconds on datasets of tens of thousands of rows.
 
-bash
+---
+
+## 🚀 Installation
+
+```bash
 pip install cleanman
-Utilisez le code avec précaution.
+```
 
-⚡ Quick Start (Reproducible Example with diamonds)
+---
 
-python
+## ⚡ Quick Start (Reproducible Example)
+
+Copy and paste this snippet to test **CleanMan** on Seaborn's `diamonds` dataset (53,940 rows):
+
+```python
 import seaborn as sns
 import cleanman as bold
 
-# 1. Load a real-world dataset (53,940 rows)
+# 1. Load a real-world dataset
 df = sns.load_dataset("diamonds")
 
 # 2. Run a complete visual audit in one line
 bold.scan(df)
 
-# 3. Standardize messy text categories
+# 3. Simulate messy text categories and clean them
 df["cut"] = df["cut"].astype(str)
 df.loc[0, "cut"] = "ideal "
 df.loc[1, "cut"] = "PREMIUM"
 df.loc[2, "cut"] = "Very-Good"
 
 df = bold.text(df, "cut")
-Utilisez le code avec précaution.
+```
 
-🔍 1. Instant Data Audit (bold.scan)
+---
 
-Get a structured overview of any DataFrame in a single line:
-• Dimensions (Shape)
-• Columns & Types: Data types, first non-null examples, and unique value counts for category columns
-• Exact Duplicates: Count and row-by-row preview
-• Missing Values (NaN): Count and percentage per column
-• Outlier Detection: Statistical outliers via the Interquartile Range (IQR) method (with optional exclude list and custom iqr_factor)
-Console Output:
-text
+## 🔍 1. Instant Data Audit (`bold.scan`)
+
+Get a structured, spaced overview of any DataFrame in a single line:
+* **Dimensions (`Shape`):** Total rows and columns.
+* **Columns & Types:** Data types, first non-null examples, and unique value counts for `category` columns.
+* **Exact Duplicates:** Total duplicate count and row-by-row preview.
+* **Missing Values (`NaN`):** Count and percentage per column.
+* **Outlier Detection:** Statistical outliers via the Interquartile Range (`IQR`) method (supports `exclude` list and custom `iqr_factor`).
+
+**Console Output:**
+```text
 ========================================
             DATA FRAME SCAN             
 ========================================
@@ -85,13 +95,16 @@ Shape: 53940 rows x 10 columns
   • z                         : 49 outlier(s) -> [0.0, 0.0, 0.0, 0.0, 0.0] ...
 
 ----------------------------------------
-Utilisez le code avec précaution.
+```
 
-🧹 2. Text Standardization (bold.text)
+---
 
-Eliminate hidden duplicate categories caused by inconsistent casing, accents, punctuation, or extra spaces across one or multiple columns (cols="cut" or cols=["city", "state"]), with a transparent Before → After summary:
-Console Output:
-text
+## 🧹 2. Text Standardization (`bold.text`)
+
+Eliminate hidden duplicate categories caused by inconsistent casing, accents, punctuation, or extra spaces across one or multiple columns (`cols="cut"` or `cols=["city", "state"]`), with a transparent **Before → After** summary:
+
+**Console Output:**
+```text
 --- Text Cleaning Summary ('cut') ---
   3 row(s) standardized:
 
@@ -100,15 +113,19 @@ text
     • 'Very-Good'        -->  'Very Good'
 
 ----------------------------------------
-Utilisez le code avec précaution.
+```
 
-🗺️ Roadmap
+---
 
-• bold.format(df): Automatic detection and conversion of mismatched data types (dates or numbers stored as strings).
-• bold.fill(df): Smart missing-value imputation (NaN) with transparent reporting.
-• bold.wash(df): Configurable row-level cleaning (doubles=True, outliers=False).
+## 🗺️ Roadmap
 
-👤 Author & License
+* **`bold.format(df)`:** Automatic detection and conversion of mismatched data types (dates or numbers stored as strings).
+* **`bold.fill(df)`:** Smart missing-value imputation (`NaN`) with transparent reporting.
+* **`bold.wash(df)`:** Configurable row-level cleaning (`doubles=True, outliers=False`).
 
-Created and maintained by Anthony Warlet — GitHub Repository · PyPI Package.
+---
+
+## 👤 Author & License
+
+Created and maintained by **Anthony Warlet** — [GitHub Repository](https://github.com) · [PyPI Package](https://pypi.org).  
 Released under the MIT License.
