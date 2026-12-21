@@ -1,92 +1,114 @@
-# 🧼 Cleanman
+🧼 CleanMan
 
-**Because Data Analysts spend 80% of their time cleaning messy datasets instead of analyzing them.**
+CleanMan is a lightweight, fast, and readable Python library designed to automate the repetitive initial audit and text standardization steps of Data Analysis workflows on Pandas DataFrames.
+Built with zero heavy dependencies (only pandas), it runs in milliseconds on datasets of tens of thousands of rows.
 
-`cleanman` is a lightweight Python toolkit built on top of `pandas` to scan your DataFrames in one second and standardize messy text columns effortlessly.
+🚀 Installation
 
----
-
-## 🚀 Installation
-
-```bash
+bash
 pip install cleanman
-```
+Utilisez le code avec précaution.
 
----
+⚡ Quick Start (Reproducible Example with diamonds)
 
-## 🧹 Quick Start
-
-Import `cleanman` (we recommend `import cleanman as bold` for maximum cleaning power):
-
-```python
-import pandas as pd
+python
+import seaborn as sns
 import cleanman as bold
 
-df = pd.DataFrame({
-    'city': ["ville d'argent", "Ville d Argent", "Ville d Argent", "PARIS ", "paris", None],
-    'age': [25, 25, 32, 145, 28, None],
-    'salary': [2500, 2500, 2800, 3000, 55000, 2900]
-})
-```
+# 1. Load a real-world dataset (53,940 rows)
+df = sns.load_dataset("diamonds")
 
-### 1. Instant DataFrame Scan (`scan`)
-Get an immediate health check of your dataset: shape, exact duplicates, missing values (`NaN`), and numeric outliers using a customizable IQR threshold (`1.5x` by default).
-
-```python
+# 2. Run a complete visual audit in one line
 bold.scan(df)
-# Or adjust sensitivity: bold.scan(df, iqr_factor=3.0)
-```
 
-**Output:**
-```text
+# 3. Standardize messy text categories
+df["cut"] = df["cut"].astype(str)
+df.loc[0, "cut"] = "ideal "
+df.loc[1, "cut"] = "PREMIUM"
+df.loc[2, "cut"] = "Very-Good"
+
+df = bold.text(df, "cut")
+Utilisez le code avec précaution.
+
+🔍 1. Instant Data Audit (bold.scan)
+
+Get a structured overview of any DataFrame in a single line:
+• Dimensions (Shape)
+• Columns & Types: Data types, first non-null examples, and unique value counts for category columns
+• Exact Duplicates: Count and row-by-row preview
+• Missing Values (NaN): Count and percentage per column
+• Outlier Detection: Statistical outliers via the Interquartile Range (IQR) method (with optional exclude list and custom iqr_factor)
+Console Output:
+text
 ========================================
             DATA FRAME SCAN             
 ========================================
 
-Shape: 6 rows x 3 columns
-Exact duplicates: 0
+Shape: 53940 rows x 10 columns
 
---- Missing Values (NaN) ---
-  • city            : 1 missing (16.7%)
-  • age             : 1 missing (16.7%)
+              === Columns & Types ===              
 
---- Outlier Detection (IQR Method, 1.5x) ---
-  • age             : 1 outlier(s) -> [145.0] 
-  • salary          : 1 outlier(s) -> [55000] 
+  • carat                     : float64    : e.g., 0.23
+  • cut                       : category   : 5 unique values (e.g., Ideal)
+  • color                     : category   : 7 unique values (e.g., E)
+  • clarity                   : category   : 8 unique values (e.g., SI2)
+  • depth                     : float64    : e.g., 61.5
+  • table                     : float64    : e.g., 55.0
+  • price                     : int64      : e.g., 326
+  • x                         : float64    : e.g., 3.95
+  • y                         : float64    : e.g., 3.98
+  • z                         : float64    : e.g., 2.43
+
+              === Exact Duplicates ===             
+
+  146 exact duplicate row(s) found:
+
+    • Row 1005  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
+    • Row 1006  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
+    • Row 1007  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
+    • Row 1008  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
+    • Row 2025  : carat=1.52, cut=Good, color=E, clarity=I1 ...
+    ... and 141 more duplicate row(s).
+
+            === Missing Values (NaN) ===           
+
+  No missing values found.
+
+   === Outlier Detection (IQR Method, 1.5x) ===    
+
+  • carat                     : 1889 outlier(s) -> [2.06, 2.14, 2.15, 2.22, 2.01] ...
+  • depth                     : 2545 outlier(s) -> [56.9, 65.1, 58.1, 58.2, 65.2] ...
+  • table                     : 605 outlier(s) -> [65.0, 69.0, 64.0, 64.0, 67.0] ...
+  • price                     : 3540 outlier(s) -> [11886, 11886, 11888, 11888, 11888] ...
+  • x                         : 32 outlier(s) -> [0.0, 0.0, 0.0, 9.54, 9.38] ...
+  • y                         : 29 outlier(s) -> [0.0, 0.0, 9.38, 9.31, 9.48] ...
+  • z                         : 49 outlier(s) -> [0.0, 0.0, 0.0, 0.0, 0.0] ...
 
 ----------------------------------------
-```
+Utilisez le code avec précaution.
 
-### 2. Standardize Text & Wipe Out Hidden Duplicates (`text`)
-Tired of `"ville d'argent"`, `"Ville d Argent"`, and `"U.S.A."` being treated as different categories? `text()` works on **one or multiple columns** at once: it removes accents and punctuation, merges acronyms, trims extra spaces, formats every word in Title Case, and prints a clean Before/After summary.
+🧹 2. Text Standardization (bold.text)
 
-```python
-df = bold.text(df, 'city')
-# Or multiple columns at once: df = bold.text(df, ['city', 'country'])
-```
+Eliminate hidden duplicate categories caused by inconsistent casing, accents, punctuation, or extra spaces across one or multiple columns (cols="cut" or cols=["city", "state"]), with a transparent Before → After summary:
+Console Output:
+text
+--- Text Cleaning Summary ('cut') ---
+  3 row(s) standardized:
 
-**Output:**
-```text
---- Text Cleaning Summary ('city') ---
-  5 row(s) standardized:
-
-    • 'ville d'argent'  -->  'Ville D Argent'
-    • 'Ville d Argent'  -->  'Ville D Argent'
-    • 'PARIS '          -->  'Paris'
-    • 'paris'           -->  'Paris'
+    • 'ideal '           -->  'Ideal'
+    • 'PREMIUM'          -->  'Premium'
+    • 'Very-Good'        -->  'Very Good'
 
 ----------------------------------------
-```
+Utilisez le code avec précaution.
 
----
+🗺️ Roadmap
 
-## 🛠️ Roadmap
-- [x] Instant dataset scan with adjustable IQR threshold (`scan`)
-- [x] Multi-column text standardization & acronym merging (`text`)
-- [ ] Smart missing values (`NaN`) handler
-- [ ] Automated currency & date format cleaner
+• bold.format(df): Automatic detection and conversion of mismatched data types (dates or numbers stored as strings).
+• bold.fill(df): Smart missing-value imputation (NaN) with transparent reporting.
+• bold.wash(df): Configurable row-level cleaning (doubles=True, outliers=False).
 
----
+👤 Author & License
 
-## 📄 License
-MIT License — free to use, modify, and share.
+Created and maintained by Anthony Warlet — GitHub Repository · PyPI Package.
+Released under the MIT License.
