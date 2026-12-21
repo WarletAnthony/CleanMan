@@ -5,8 +5,9 @@ def scan(
     df: pd.DataFrame, iqr_factor: float = 1.5, exclude: list[str] | None = None
 ) -> None:
     """
-    Prints a readable audit of the DataFrame: preview, dimensions, exact duplicates,
-    missing values (NaN), and outlier detection (IQR method).
+    Prints a readable audit of the DataFrame: dimensions, column types,
+    exact duplicates, missing values (including 100% empty rows/cols),
+    and outlier detection (IQR method).
     """
     if exclude is None:
         exclude = []
@@ -19,6 +20,8 @@ def scan(
 
     print(f"📐 Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
     print()
+
+    # 1. Columns & Types
     print("📋 === Columns & Types ===".center(45))
     print()
     for col, dtype in df.dtypes.items():
@@ -34,10 +37,10 @@ def scan(
     print()
     print()
 
-    # 1. Exact duplicates
+    # 2. Exact duplicates
     print("👯 === Exact Duplicates ===".center(45))
     print()
-    duplicates = df[df.duplicated]
+    duplicates = df[df.duplicated(keep="first")]
     nb_dup = len(duplicates)
 
     if nb_dup == 0:
@@ -51,9 +54,19 @@ def scan(
             print(f"    ... and {nb_dup - 5} more duplicate row(s).")
         print()
 
-    # 2. Missing values (NaN)
+    # 3. Missing values (NaN) & 100% empty structure
     print("🕳️ === Missing Values (NaN) ===".center(45))
     print()
+    empty_cols = df.columns[df.isna().all()].tolist()
+    empty_rows = int(df.isna().all(axis=1).sum())
+
+    if len(empty_cols) > 0:
+        print(f" 🚨 {len(empty_cols)} completely empty column(s) : {empty_cols}")
+    if empty_rows > 0:
+        print(f" 🚨 {empty_rows} completely empty row(s) detected")
+    if len(empty_cols) > 0 or empty_rows > 0:
+        print()
+
     missing = df.isna().sum()
     missing = missing[missing > 0]
 
@@ -65,7 +78,7 @@ def scan(
             print(f"  ⚠️ {col:<25} : {count} missing ({pct:.1f}%)")
         print()
 
-    # 3. Outlier detection
+    # 4. Outlier detection
     num_cols = [
         col
         for col in df.select_dtypes(include=["number"]).columns
