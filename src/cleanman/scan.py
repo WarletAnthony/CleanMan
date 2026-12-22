@@ -1,3 +1,5 @@
+import time
+
 import pandas as pd
 
 
@@ -9,6 +11,8 @@ def scan(
     exact duplicates, missing values (including 100% empty rows/cols),
     and outlier detection (IQR method).
     """
+    start_time = time.perf_counter()
+
     if exclude is None:
         exclude = []
 
@@ -90,6 +94,10 @@ def scan(
     if len(num_cols) == 0:
         print("  No numeric columns found.")
         print("\n" + "-" * 40 + "\n")
+        elapsed = time.perf_counter() - start_time
+        print(f"\n⏱️ Done in {elapsed:.2f}s")
+        print("-" * 40 + "\n")
+
         return
 
     no_outliers = True
@@ -112,4 +120,6 @@ def scan(
     if no_outliers:
         print(" ✅ No outliers detected.")
 
-    print("\n" + "-" * 40 + "\n")
+        elapsed = time.perf_counter() - start_time
+        print(f"\n⏱️ Done in {elapsed:.2f}s")
+        print("-" * 40 + "\n")

@@ -1,3 +1,5 @@
+import time
+
 import pandas as pd
 
 
@@ -10,6 +12,8 @@ def struct(
     Standardizes column names to clean snake_case (lowercase, no accents, underscores)
     and optionally removes 100% empty columns and rows.
     """
+    start_time = time.perf_counter()
+
     df = df.copy()
     old_rows, old_nb_cols = df.shape
 
@@ -34,6 +38,7 @@ def struct(
     print("\n📊 === Structure Audit ===")
     print(f"  - Columns : {old_nb_cols} → {new_nb_cols}")
     print(f"  - Rows    : {old_rows} → {new_rows}")
-    print("\n" + "-" * 40 + "\n")
-
+    elapsed = time.perf_counter() - start_time
+    print(f"\n⏱️ Done in {elapsed:.2f}s")
+    print("-" * 40 + "\n")
     return df

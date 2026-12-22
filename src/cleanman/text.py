@@ -1,10 +1,16 @@
+import time
+
 import pandas as pd
 
 
-def text(df: pd.DataFrame, cols: str | list[str]) -> pd.DataFrame:
+def text(
+    df: pd.DataFrame, cols: str | list[str], case: str | None = "title"
+) -> pd.DataFrame:
     """
     Cleans text data in specified columns of the DataFrame.
     """
+    start_time = time.perf_counter()
+
     df = df.copy()
 
     if isinstance(cols, str):
@@ -27,8 +33,14 @@ def text(df: pd.DataFrame, cols: str | list[str]) -> pd.DataFrame:
             .str.replace(r"[^a-zA-Z0-9.\s]", " ", regex=True)
             .str.replace(r"\s+", " ", regex=True)
             .str.strip()
-            .str.title()
         )
+
+        if case == "upper":
+            new_values = new_values.str.upper()
+        elif case == "lower":
+            new_values = new_values.str.lower()
+        elif case == "title":
+            new_values = new_values.str.title()
 
         new_values[is_missing] = pd.NA
 
@@ -50,8 +62,9 @@ def text(df: pd.DataFrame, cols: str | list[str]) -> pd.DataFrame:
 
             if len(changes) > 10:
                 print(f"    ... and {len(changes) - 10} more unique changes.")
-
-        print("\n" + "-" * 40 + "\n")
         df[col] = new_values
+        elapsed = time.perf_counter() - start_time
+        print(f"\n⏱️ Done in {elapsed:.2f}s")
+        print("-" * 40 + "\n")
 
     return df
