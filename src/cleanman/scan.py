@@ -31,13 +31,24 @@ def scan(
     for col, dtype in df.dtypes.items():
         non_null = df[col].dropna()
         example = non_null.iloc[0] if len(non_null) > 0 else "Empty"
-        if str(dtype) == "category":
+
+        if pd.api.types.is_numeric_dtype(dtype) and len(non_null) > 0:
+            c_min = non_null.min()
+            c_med = non_null.median()
+            c_mean = non_null.mean()
+            c_max = non_null.max()
+            print(
+                f"  • {col:<25} : {dtype!s:<10} | min={c_min:.2g}, med={c_med:.2g}, mean={c_mean:.2g}, max={c_max:.2g}"
+            )
+
+        elif str(dtype) == "category":
             nb_unique = df[col].nunique()
             print(
                 f"  • {col:<25} : {dtype!s:<10}, {nb_unique} unique values (e.g., {example})"
             )
         else:
             print(f"  • {col:<25} : {dtype!s:<10} (e.g., {example})")
+
     print()
     print()
 
