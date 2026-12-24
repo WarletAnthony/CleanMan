@@ -7,31 +7,44 @@ def scan(
     df: pd.DataFrame, iqr_factor: float = 1.5, exclude: list[str] | None = None
 ) -> None:
     """
-    Prints a readable audit of the DataFrame: dimensions, column types,
-    exact duplicates, missing values (including 100% empty rows/cols),
-    and outlier detection (IQR method).
+    Prints a readable, console-friendly audit of a pandas DataFrame:
+    - Dimensions (rows x columns)
+    - Column data types, summary statistics (numeric), or sample values
+    - Exact duplicate rows
+    - Missing values (NaN), including 100% empty columns and rows
+    - Statistical outliers using the Interquartile Range (IQR) method
     """
+    # Start a high-resolution timer to measure total audit execution time
     start_time = time.perf_counter()
 
+    # Initialize an empty exclusion list if the user did not specify any columns to skip
     if exclude is None:
         exclude = []
 
+    # Display a temporary loading message, then overwrite it cleanly using ANSI escape codes
+    # (\r returns to the start of the line, \033[K clears the line)
     print("\n⏳ Scanning DataFrame...", end="", flush=True)
-
     print("\r\033[K" + "=" * 50)
     print("🧼 DATA FRAME SCAN".center(50))
     print("=" * 50 + "\n")
 
+    # Display overall table dimensions (row count x column count)
     print(f"📐 Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
     print()
 
-    # 1. Columns & Types
+    # ==========================================================================
+    # 1. COLUMNS, DATA TYPES & QUICK SUMMARY
+    # ==========================================================================
     print("📋 === Columns & Types ===".center(45))
     print()
+
+    # Iterate through each column and its inferred pandas data type
     for col, dtype in df.dtypes.items():
+        # Filter out missing values to safely extract a representative sample value
         non_null = df[col].dropna()
         example = non_null.iloc[0] if len(non_null) > 0 else "Empty"
 
+        # For non-empty numeric columns, compute key distribution metrics (min, median, mean, max)
         if pd.api.types.is_numeric_dtype(dtype) and len(non_null) > 0:
             c_min = non_null.min()
             c_med = non_null.median()
@@ -41,20 +54,27 @@ def scan(
                 f"  • {col:<25} : {dtype!s:<10} | min={c_min:.2g}, med={c_med:.2g}, mean={c_mean:.2g}, max={c_max:.2g}"
             )
 
+        # For categorical columns, show the cardinality (unique categories) alongside a sample
         elif str(dtype) == "category":
             nb_unique = df[col].nunique()
             print(
                 f"  • {col:<25} : {dtype!s:<10}, {nb_unique} unique values (e.g., {example})"
             )
+
+        # For all other types (strings, booleans, datetimes), display the dtype and first non-null value
         else:
             print(f"  • {col:<25} : {dtype!s:<10} (e.g., {example})")
 
     print()
     print()
 
-    # 2. Exact duplicates
+    # ==========================================================================
+    # 2. EXACT DUPLICATE ROWS DETECTION
+    # ==========================================================================
     print("👯 === Exact Duplicates ===".center(45))
     print()
+
+    # Identify rows that are exact copies of an earlier row (keep="first" marks subsequent copies as True)
     duplicates = df[df.duplicated(keep="first")]
     nb_dup = len(duplicates)
 
@@ -62,6 +82,7 @@ def scan(
         print(" ✅ No exact duplicates found.\n")
     else:
         print(f" ⚠️ {nb_dup} exact duplicate row(s) found:\n")
+        # Preview up to 5 duplicate rows (showing only the first 4 columns to keep console output tidy)
         for idx, row in duplicates.head(5).iterrows():
             preview = ", ".join([f"{k}={v}" for k, v in list(row.items())[:4]])
             print(f"    • Row {idx:<5} : {preview} ...")
@@ -69,10 +90,15 @@ def scan(
             print(f"    ... and {nb_dup - 5} more duplicate row(s).")
         print()
 
-    # 3. Missing values (NaN) & 100% empty structure
+    # ==========================================================================
+    # 3. MISSING VALUES (NaN) & COMPLETELY EMPTY STRUCTURES
+    # ==========================================================================
     print("🕳️ === Missing Values (NaN) ===".center(45))
     print()
+
+    # Detect columns where 100% of values are NaN (axis=0 default)
     empty_cols = df.columns[df.isna().all()].tolist()
+    # Detect rows where 100% of values are NaN (axis=1 checks across columns)
     empty_rows = int(df.isna().all(axis=1).sum())
 
     if len(empty_cols) > 0:
@@ -82,6 +108,7 @@ def scan(
     if len(empty_cols) > 0 or empty_rows > 0:
         print()
 
+    # Count missing values per column and keep only columns with at least one NaN
     missing = df.isna().sum()
     missing = missing[missing > 0]
 
@@ -93,7 +120,10 @@ def scan(
             print(f"  ⚠️ {col:<25} : {count} missing ({pct:.1f}%)")
         print()
 
-    # 4. Outlier detection
+    # ==========================================================================
+    # 4. STATISTICAL OUTLIER DETECTION (IQR METHOD)
+    # ==========================================================================
+    # Select numeric columns while skipping any columns explicitly listed in `exclude` (e.g., IDs)
     num_cols = [
         col
         for col in df.select_dtypes(include=["number"]).columns
@@ -102,24 +132,26 @@ def scan(
     print(f"📈 === Outlier Detection (IQR, {iqr_factor}x) ===".center(45))
     print()
 
+    # Exit early if there are no numeric columns left to analyze
     if len(num_cols) == 0:
         print("  No numeric columns found.")
-        print("\n" + "-" * 40 + "\n")
         elapsed = time.perf_counter() - start_time
         print(f"\n⏱️ Done in {elapsed:.2f}s")
         print("-" * 40 + "\n")
-
         return
 
     no_outliers = True
     for col in num_cols:
+        # Compute the 25th percentile (Q1), 75th percentile (Q3), and Interquartile Range (IQR)
         q1 = df[col].quantile(0.25)
         q3 = df[col].quantile(0.75)
         iqr = q3 - q1
 
+        # Define lower and upper fences (standard Tukey rule uses 1.5 * IQR)
         lower_bound = q1 - iqr_factor * iqr
         upper_bound = q3 + iqr_factor * iqr
 
+        # Filter values falling strictly outside the acceptable fences
         outliers = df[(df[col] < lower_bound) | (df[col] > upper_bound)][col]
 
         if len(outliers) > 0:
@@ -131,6 +163,7 @@ def scan(
     if no_outliers:
         print(" ✅ No outliers detected.")
 
-        elapsed = time.perf_counter() - start_time
-        print(f"\n⏱️ Done in {elapsed:.2f}s")
-        print("-" * 40 + "\n")
+    # Compute total execution time and print the closing footer
+    elapsed = time.perf_counter() - start_time
+    print(f"\n⏱️ Done in {elapsed:.2f}s")
+    print("-" * 40 + "\n")
