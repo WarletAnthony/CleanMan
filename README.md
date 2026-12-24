@@ -1,10 +1,18 @@
 # 🧼 CleanMan
 
-Because Data Analysts spend 80% of their time cleaning messy datasets instead of analyzing them.
+**Because Data Analysts spend 80% of their time cleaning messy datasets instead of analyzing them.**
 
-`cleanman` is a lightweight Python toolkit built on top of pandas to scan your DataFrames in one second and standardize messy text columns effortlessly.
+`cleanman` is a lightweight Python toolkit built on top of `pandas` to audit your DataFrames in milliseconds, scrub messy columns effortlessly, and discover SQL-ready joins — all with clean, timed console reports and zero heavy dependencies.
 
-Built with zero heavy dependencies (only `pandas`), it runs in milliseconds on datasets of tens of thousands of rows.
+---
+
+## ✨ Why CleanMan?
+
+* **⚡ Instant Console Reports:** Get clear, timed (`⏱️ Done in 0.02s`) visual audits directly in your terminal or Jupyter Notebook — no heavy HTML rendering required.
+* **🛡️ Safe by Design:** Protects leading-zero identifiers (`"001"`, postal codes `"06000"`), international phone numbers (`"+33612345678"`), and original `NaN` values without silent destructive overwrites.
+* **🌍 Real-World Ready:** Handles European & US currencies (`"1 250,50 €"`, `"$45.00"`), mixed ISO/European dates (`"25/12/2026"` & `"2026-12-27"`), diacritics (`"München"`, `"Hyères"`), acronyms (`"U.S.A."`), and `category` columns.
+* **🔗 SQL Join Discovery:** Automatically detects Primary Keys (`PK`) and Foreign Keys (`FK`) across two DataFrames, checks type compatibility, computes match rates, and recommends `LEFT` vs `INNER JOIN`.
+* **🪶 Featherweight:** Built with zero heavy dependencies (only `pandas`), running in milliseconds on tens of thousands of rows.
 
 ---
 
@@ -20,102 +28,163 @@ pip install cleanman
 
 Import `cleanman` (we recommend `import cleanman as bold` for maximum cleaning power):
 
-Copy and paste this snippet to test **CleanMan** on Seaborn's `diamonds` dataset (53,940 rows):
-
 ```python
-import seaborn as sns
+import pandas as pd
 import cleanman as bold
 
-# 1. Load a real-world dataset
-df = sns.load_dataset("diamonds")
-
-# 2. Run a complete visual audit in one line
+# 1. Run a complete visual health check before touching anything
 bold.scan(df)
 
-# 3. Simulate messy text categories and clean them
-df["cut"] = df["cut"].astype(str)
-df.loc[0, "cut"] = "ideal "
-df.loc[1, "cut"] = "PREMIUM"
-df.loc[2, "cut"] = "Very-Good"
+# 2. Standardize headers to snake_case & drop 100% empty rows/columns
+df = bold.struct(df)
 
-df = bold.text(df, "cut")
+# 3. Auto-detect numeric (including €, $, £) and datetime columns safely
+df = bold.format(df)
+
+# 4. Scrub accents, acronyms, casing, and explicit sentinel tokens
+df = bold.text(df, ["city", "category"], case="title", na_values=["ERROR", "UNKNOWN"])
+
+# 5. Impute remaining missing values (median for numbers, mode for text)
+df = bold.fill(df)
+
+# 6. Verify the spotless result
+bold.scan(df)
 ```
 
 ---
 
-## 🔍 1. Instant Data Audit (`bold.scan`)
+## 🛠️ Core Arsenal (`v0.5.1`)
 
-Get a structured, spaced overview of any DataFrame in a single line:
-* **Dimensions (`Shape`):** Total rows and columns.
-* **Columns & Types:** Data types, first non-null examples, and unique value counts for `category` columns.
-* **Exact Duplicates:** Total duplicate count and row-by-row preview.
-* **Missing Values (`NaN`):** Count and percentage per column.
-* **Outlier Detection:** Statistical outliers via the Interquartile Range (`IQR`) method (supports `exclude` list and custom `iqr_factor`).
+| Command | Role | What It Does |
+| :--- | :--- | :--- |
+| **`bold.scan(df)`** | **Audit** | Prints shape, column types, `min`/`med`/`mean`/`max` stats, exact duplicates, missing values (`NaN`), empty structures, and IQR outliers. |
+| **`bold.struct(df)`** | **Structure** | Standardizes column headers to ASCII `snake_case` and removes 100% empty rows and columns. |
+| **`bold.format(df)`** | **Types** | Converts string numbers, currencies (`€`, `$`, `£`), and mixed dates to `int64`/`float64`/`datetime64`, while protecting leading-zero IDs and `+` phone numbers. |
+| **`bold.text(df, cols)`** | **Text** | Strips accents (`NFKD`), preserves acronyms (`U.S.A.` → `USA`) and decimals, standardizes casing (`title`, `upper`, `lower`, `None`), and converts explicit `na_values` to `pd.NA`. |
+| **`bold.fill(df)`** | **Impute** | Fills missing numeric values with the **median** and text/categorical values with the **mode** (safely skips `datetime64` and 100% empty columns). |
+| **`bold.join(df1, df2)`** | **SQL Prep** | Discovers candidate Primary Keys (`NOT NULL` + `UNIQUE`) and Foreign Keys via set intersection & lexical similarity, reporting cardinality (`1:1`, `N:1`, `1:N`) and match rate (`%`). |
 
-**Console Output:**
+---
+
+## 🔍 Detailed Usage & Console Previews
+
+### 1. Instant Data Audit (`bold.scan`)
+Get a structured, spaced overview of any DataFrame in a single line (supports `exclude` list and custom `iqr_factor`):
+
+```python
+bold.scan(df, iqr_factor=1.5, exclude=["transaction_id"])
+```
+
 ```text
-========================================
-            DATA FRAME SCAN             
-========================================
+==================================================
+                🧼 DATA FRAME SCAN                 
+==================================================
 
-Shape: 53940 rows x 10 columns
+📐 Shape: 10000 rows x 8 columns
 
-              === Columns & Types ===              
+          📋 === Columns & Types ===          
 
-  • carat                     : float64    : e.g., 0.23
-  • cut                       : category   : 5 unique values (e.g., Ideal)
-  • color                     : category   : 7 unique values (e.g., E)
-  • clarity                   : category   : 8 unique values (e.g., SI2)
-  • depth                     : float64    : e.g., 61.5
-  • table                     : float64    : e.g., 55.0
-  • price                     : int64      : e.g., 326
-  • x                         : float64    : e.g., 3.95
-  • y                         : float64    : e.g., 3.98
-  • z                         : float64    : e.g., 2.43
+  • transaction_id            : str        (e.g., TXN_1961373)
+  • item                      : str        (e.g., Coffee)
+  • quantity                  : float64    | min=1, med=3, mean=3, max=5
+  • price_per_unit            : float64    | min=1, med=3, mean=3, max=5
+  • total_spent               : float64    | min=1, med=8, mean=8.9, max=25
+  • payment_method            : str        (e.g., Credit Card)
+  • location                  : str        (e.g., Takeaway)
+  • transaction_date          : datetime64[us] (e.g., 2023-09-08 00:00:00)
 
-              === Exact Duplicates ===             
+          👯 === Exact Duplicates ===         
 
-  146 exact duplicate row(s) found:
+ ✅ No exact duplicates found.
 
-    • Row 1005  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
-    • Row 1006  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
-    • Row 1007  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
-    • Row 1008  : carat=0.79, cut=Ideal, color=G, clarity=SI1 ...
-    • Row 2025  : carat=1.52, cut=Good, color=E, clarity=I1 ...
-    ... and 141 more duplicate row(s).
+       🕳️ === Missing Values (NaN) ===       
 
-            === Missing Values (NaN) ===           
+  ⚠️ transaction_date          : 460 missing (4.6%)
 
-  No missing values found.
+   📈 === Outlier Detection (IQR, 1.5x) ===   
 
-   === Outlier Detection (IQR Method, 1.5x) ===    
+  ⚠️ total_spent               : 259 outlier(s) -> [25.0, 25.0, 25.0, 25.0, 25.0] ...
 
-  • carat                     : 1889 outlier(s) -> [2.06, 2.14, 2.15, 2.22, 2.01] ...
-  • depth                     : 2545 outlier(s) -> [56.9, 65.1, 58.1, 58.2, 65.2] ...
-  • table                     : 605 outlier(s) -> [65.0, 69.0, 64.0, 64.0, 67.0] ...
-  • price                     : 3540 outlier(s) -> [11886, 11886, 11888, 11888, 11888] ...
-  • x                         : 32 outlier(s) -> [0.0, 0.0, 0.0, 9.54, 9.38] ...
-  • y                         : 29 outlier(s) -> [0.0, 0.0, 9.38, 9.31, 9.48] ...
-  • z                         : 49 outlier(s) -> [0.0, 0.0, 0.0, 0.0, 0.0] ...
-
+⏱️ Done in 0.02s
 ----------------------------------------
 ```
 
 ---
 
-## 🧹 2. Text Standardization (`bold.text`)
+### 2. Structure & Header Cleanup (`bold.struct`)
+Turns messy headers (`" ID-Client "`, `"Ville-de-Résidence"`) into SQL/Python-ready `snake_case` (`id_client`, `ville_de_residence`) and sweeps away 100% empty rows and columns:
 
-Eliminate hidden duplicate categories caused by inconsistent casing, accents, punctuation, or extra spaces across one or multiple columns (`cols="cut"` or `cols=["city", "state"]`), with a transparent **Before → After** summary:
+```python
+df = bold.struct(df, drop_empty_cols=True, drop_empty_rows=True)
+```
 
-**Console Output:**
+---
+
+### 3. Smart Type & Currency Inference (`bold.format`)
+Automatically parses numeric strings (including European `"1 250,50 €"` and US `"$1,250.00"` formats) and mixed date formats (`dayfirst=True`), while keeping leading-zero codes (`"06000"`, `"00142"`) and phone numbers (`"+33612345678"`) safely untouched:
+
+```python
+df = bold.format(df, exclude=["custom_code"])
+```
+
+---
+
+### 4. Text Standardization (`bold.text`)
+Eliminate hidden duplicate categories caused by inconsistent casing, accents, punctuation, or extra spaces across one or multiple columns, with a transparent **Before → After** summary:
+
+```python
+df = bold.text(df, ["city", "segment"], case="title")
+df = bold.text(df, "country_code", case="upper", na_values=["ERROR", "UNKNOWN"])
+df = bold.text(df, "client_ref", case=None)  # Trims spaces (" 00142 " -> "00142")
+```
+
 ```text
---- Text Cleaning Summary ('cut') ---
+--- Text Cleaning Summary ('city') ---
   3 row(s) standardized:
 
-    • 'ideal '           -->  'Ideal'
-    • 'PREMIUM'          -->  'Premium'
-    • 'Very-Good'        -->  'Very Good'
+    • '  hyères '        -->  'Hyeres'
+    • 'Marseille '       -->  'Marseille'
+    • 'Saint-Étienne'    -->  'Saint Etienne'
 
+⏱️ Done in 0.01s
+----------------------------------------
+```
+
+---
+
+### 5. Smart Imputation (`bold.fill`)
+Fills missing values using the **median** for numeric columns and the **mode** for string/categorical columns. Datetime columns and 100% empty columns are safely skipped:
+
+```python
+df = bold.fill(df, exclude=["transaction_id"])
+```
+
+---
+
+### 6. SQL Join & Key Discovery (`bold.join`)
+Audit two DataFrames before merging in `pandas` or SQL — automatically detects Primary Keys (`PK`), Foreign Keys (`FK`), cardinality, type mismatches, and match rates:
+
+```python
+bold.join(orders, customers, name1="orders", name2="customers")
+```
+
+```text
+==================================================
+           🔗 JOIN & KEY DISCOVERY AUDIT           
+==================================================
+
+🔑 Primary Key candidates:
+  • orders          : ['order_id', 'customer_id']
+  • customers       : ['customer_id']
+
+🧩 === Detected Join Relationships ===
+
+  ✅ orders.customer_id <---> customers.customer_id
+     • Cardinality : 1:1 (FK -> PK)
+     • Match rate  : 100.0% of foreign keys found in PK
+     • SQL Tip     : Safe for INNER or LEFT JOIN (1-to-1)
+
+⏱️ Done in 0.56s
 ----------------------------------------
 ```
 
@@ -123,13 +192,17 @@ Eliminate hidden duplicate categories caused by inconsistent casing, accents, pu
 
 ## 🗺️ Roadmap
 
-* **`bold.format(df)`:** Automatic detection and conversion of mismatched data types (dates or numbers stored as strings).
-* **`bold.fill(df)`:** Smart missing-value imputation (`NaN`) with transparent reporting.
-* **`bold.wash(df)`:** Configurable row-level cleaning (`doubles=True, outliers=False`).
+* [x] **`bold.scan(df)`:** Instant console DataFrame health audit with distribution stats.
+* [x] **`bold.struct(df)`:** Header normalization (`snake_case`) & empty structure removal.
+* [x] **`bold.format(df)`:** Smart numeric, currency (`€`, `$`, `£`), and date inference with identifier protection.
+* [x] **`bold.text(df, cols)`:** Diacritic, acronym, casing & sentinel token standardization.
+* [x] **`bold.fill(df)`:** Smart missing-value imputation (`median` / `mode`) with transparent reporting.
+* [x] **`bold.join(df1, df2)`:** Automatic PK/FK discovery & SQL join compatibility audit.
+* [ ] **`bold.wash(df)`:** Configurable row-level cleaning (`duplicates=True, outliers=False`) & full `pytest` suite (`v0.6.0`).
 
 ---
 
 ## 👤 Author & License
 
-Created and maintained by **Anthony Warlet** — [GitHub Repository](https://github.com) · [PyPI Package](https://pypi.org).  
+Created and maintained by **Anthony Warlet** — [GitHub](https://github.com/WarletAnthony/CleanMan) · [PyPI](https://pypi.org/project/cleanman/).  
 Released under the MIT License.

@@ -15,8 +15,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install build tools
-        run: python -m pip install --upgrade build twine
+      - name: Install build & test dependencies
+        run: python -m pip install --upgrade build twine pytest .
+
+      - name: Run automated tests (pytest)
+        run: pytest -v
 
       - name: Build package
         run: python -m build

@@ -45,6 +45,21 @@ def text(
             df[col]
             .astype(str)
             # Decompose accented characters into base ASCII + combining mark, then drop the accent mark
+            .str.translate(
+                str.maketrans(
+                    {
+                        "Ł": "L",
+                        "ł": "l",
+                        "Ø": "O",
+                        "ø": "o",
+                        "ß": "ss",
+                        "Æ": "AE",
+                        "æ": "ae",
+                        "Œ": "OE",
+                        "œ": "oe",
+                    }
+                )
+            )
             .str.normalize("NFKD")
             .str.encode("ascii", errors="ignore")
             .str.decode("utf-8")
