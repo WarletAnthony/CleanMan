@@ -11,6 +11,7 @@ def text(
 ) -> pd.DataFrame:
     """
     Standardizes text columns in a pandas DataFrame:
+    - Transliterates special European characters/ligatures (e.g., 'Łódź' -> 'Lodz', 'Straße' -> 'Strasse')
     - Removes diacritics/accents (e.g., 'München' -> 'Munchen', 'Hyères' -> 'Hyeres')
     - Preserves acronyms (e.g., 'U.S.A.' -> 'USA') and decimal numbers (e.g., '3.5')
     - Strips punctuation, special characters, and redundant whitespace
@@ -31,6 +32,11 @@ def text(
     targets = {v.strip().lower() for v in na_values} if na_values else set()
 
     for col in cols:
+        # Guard against typos if a requested column does not exist in the DataFrame
+        if col not in df.columns:
+            print(f"⚠️ Column '{col}' not found, skipping.")
+            continue
+
         # Memorize original NaN positions BEFORE casting to string (since .astype(str) turns NaN into "nan")
         is_missing = df[col].isna()
 
@@ -44,7 +50,7 @@ def text(
         new_values = (
             df[col]
             .astype(str)
-            # Decompose accented characters into base ASCII + combining mark, then drop the accent mark
+            # Transliterate special European characters & ligatures that NFKD does not decompose
             .str.translate(
                 str.maketrans(
                     {
@@ -60,6 +66,7 @@ def text(
                     }
                 )
             )
+            # Decompose accented characters into base ASCII + combining mark, then drop the accent mark
             .str.normalize("NFKD")
             .str.encode("ascii", errors="ignore")
             .str.decode("utf-8")

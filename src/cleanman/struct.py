@@ -9,9 +9,10 @@ def struct(
     drop_empty_rows: bool = True,
 ) -> pd.DataFrame:
     """
-    Standardizes DataFrame structure in two steps:
+    Standardizes DataFrame structure in three steps:
     1. Converts all column headers into clean snake_case (lowercase, ASCII, underscores).
-    2. Optionally drops columns and rows that are 100% empty (all NaN).
+    2. Deduplicates any colliding column names (e.g., 'Client ID' & 'Client-ID' -> 'client_id', 'client_id_1').
+    3. Optionally drops columns and rows that are 100% empty (all NaN).
     """
     # Start a high-resolution timer to track execution speed
     start_time = time.perf_counter()
@@ -25,23 +26,44 @@ def struct(
     # ==========================================================================
     # 1. COLUMN HEADER NORMALIZATION (SNAKE_CASE)
     # ==========================================================================
-    df.columns = (
+    # ==========================================================================
+    # 1. COLUMN HEADER NORMALIZATION (SNAKE_CASE)
+    # ==========================================================================
+    cleaned_cols = (
         df.columns.astype(str)
-        # Remove leading/trailing whitespace (e.g., " ID Client " -> "ID Client")
         .str.strip()
-        # Convert all characters to lowercase
         .str.lower()
-        # Decompose accented Unicode characters and strip diacritics (e.g., "résidence" -> "residence")
         .str.normalize("NFKD")
         .str.encode("ascii", errors="ignore")
         .str.decode("utf-8")
-        # Replace spaces and hyphens with standard SQL/Python underscores
-        .str.replace(" ", "_", regex=False)
-        .str.replace("-", "_", regex=False)
+        # Replace any non-alphanumeric character (spaces, hyphens, slashes, symbols) with '_'
+        .str.replace(r"[^a-z0-9]+", "_", regex=True)
+        # Strip leading/trailing underscores
+        .str.strip("_")
     )
 
+    # Fallback to 'col_0', 'col_1', etc. if a header contained only symbols/spaces (e.g., "---", "€")
+    df.columns = [
+        col if len(col) > 0 else f"col_{idx}" for idx, col in enumerate(cleaned_cols)
+    ]
+
     # ==========================================================================
-    # 2. REMOVAL OF COMPLETELY EMPTY STRUCTURES
+    # 2. COLUMN HEADER DEDUPLICATION
+    # ==========================================================================
+    # Prevent duplicate column names if two raw headers normalized to the same string
+    seen: dict[str, int] = {}
+    unique_cols: list[str] = []
+    for c in df.columns:
+        if c in seen:
+            seen[c] += 1
+            unique_cols.append(f"{c}_{seen[c]}")
+        else:
+            seen[c] = 0
+            unique_cols.append(c)
+    df.columns = unique_cols
+
+    # ==========================================================================
+    # 3. REMOVAL OF COMPLETELY EMPTY STRUCTURES
     # ==========================================================================
     # Drop columns where every single cell is NaN (how="all", axis=1 targets columns)
     if drop_empty_cols:
@@ -52,7 +74,7 @@ def struct(
         df = df.dropna(how="all", axis=0)
 
     # ==========================================================================
-    # 3. STRUCTURE AUDIT SUMMARY & TIMER
+    # 4. STRUCTURE AUDIT SUMMARY & TIMER
     # ==========================================================================
     new_rows, new_nb_cols = df.shape
 
