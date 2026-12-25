@@ -198,7 +198,6 @@ bold.join(orders, customers, name1="orders", name2="customers")
 * [x] **`bold.text(df, cols)`:** Diacritic, acronym, casing & sentinel token standardization.
 * [x] **`bold.fill(df)`:** Smart missing-value imputation (`median` / `mode`) with transparent reporting.
 * [x] **`bold.join(df1, df2)`:** Automatic PK/FK discovery & SQL join compatibility audit.
-* [ ] **`bold.wash(df)`:** Configurable row-level cleaning (`duplicates=True, outliers=False`) & full `pytest` suite (`v0.6.0`).
 
 ---
 
