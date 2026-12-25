@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanman"
-version = "0.5.3"
+version = "0.5.4"
 description = "A lightweight data cleaning and auditing toolkit for Data Analysts"
 readme = "README.md"
 requires-python = ">=3.8"
