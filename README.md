@@ -18,6 +18,8 @@
 
 ## 🚀 Installation
 
+Requires Python 3.10+ and pandas 2.0+.
+
 ```bash
 pip install cleanman
 ```
@@ -53,15 +55,15 @@ bold.scan(df)
 
 ---
 
-## 🛠️ Core Arsenal (`v0.5.1`)
+## 🛠️ Core Arsenal (`v1.0.0`)
 
 | Command | Role | What It Does |
 | :--- | :--- | :--- |
 | **`bold.scan(df)`** | **Audit** | Prints shape, column types, `min`/`med`/`mean`/`max` stats, exact duplicates, missing values (`NaN`), empty structures, and IQR outliers. |
-| **`bold.struct(df)`** | **Structure** | Standardizes column headers to ASCII `snake_case` and removes 100% empty rows and columns. |
+| **`bold.struct(df)`** | **Structure** | Standardizes column headers to `snake_case` (Latin accents removed, other alphabets kept) and removes 100% empty rows and columns. |
 | **`bold.format(df)`** | **Types** | Converts string numbers, currencies (`€`, `$`, `£`), and mixed dates to `int64`/`float64`/`datetime64`, while protecting leading-zero IDs and `+` phone numbers. |
-| **`bold.text(df, cols)`** | **Text** | Strips accents (`NFKD`), preserves acronyms (`U.S.A.` → `USA`) and decimals, standardizes casing (`title`, `upper`, `lower`, `None`), and converts explicit `na_values` to `pd.NA`. |
-| **`bold.fill(df)`** | **Impute** | Fills missing numeric values with the **median** and text/categorical values with the **mode** (safely skips `datetime64` and 100% empty columns). |
+| **`bold.text(df, cols)`** | **Text** | Strips Latin accents, keeps amounts, units, `C++`/`C#`, preserves acronyms (`U.S.A.` → `USA`) and decimals, standardizes casing (`title`, `upper`, `lower`, `None`), and converts explicit `na_values` to `pd.NA`. |
+| **`bold.fill(df)`** | **Impute** | Fills missing numeric values with the **median** and text/categorical values with the **mode** (skips `datetime64`, 100% empty columns and identifier-like columns such as `id`, `customer_id`, `sku`). |
 | **`bold.join(df1, df2)`** | **SQL Prep** | Discovers candidate Primary Keys (`NOT NULL` + `UNIQUE`) and Foreign Keys via set intersection & lexical similarity, reporting cardinality (`1:1`, `N:1`, `1:N`) and match rate (`%`). |
 
 ---
@@ -121,7 +123,7 @@ df = bold.struct(df, drop_empty_cols=True, drop_empty_rows=True)
 ---
 
 ### 3. Smart Type & Currency Inference (`bold.format`)
-Automatically parses numeric strings (including European `"1 250,50 €"` and US `"$1,250.00"` formats) and mixed date formats (`dayfirst=True`), while keeping leading-zero codes (`"06000"`, `"00142"`) and phone numbers (`"+33612345678"`) safely untouched:
+Automatically parses numeric strings (including European `"1 250,50 €"` and US `"$1,250.00"` formats) and mixed date formats (day first; US `MM/DD/YYYY` dates are not converted), while keeping leading-zero codes (`"06000"`, `"00142"`) and phone numbers (`"+33612345678"`) safely untouched:
 
 ```python
 df = bold.format(df, exclude=["custom_code"])
@@ -187,6 +189,15 @@ bold.join(orders, customers, name1="orders", name2="customers")
 ⏱️ Done in 0.56s
 ----------------------------------------
 ```
+
+---
+
+## ⚠️ Limitations
+
+* `format` and `join` rely on heuristics: always read the reports and keep your raw data.
+* `01/02/2026` is read as 1 February (day first).
+* `text` is meant for real text columns: some symbols are replaced by spaces (`10/20` becomes `10 20`).
+* A single unreadable date leaves the whole column as text, with a warning.
 
 ---
 
