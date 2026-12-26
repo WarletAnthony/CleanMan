@@ -46,12 +46,14 @@ def fill(
             continue
 
         # Skip unique identifier-like integer columns (e.g., [1, 2, NaN, 4]) to avoid fabricating duplicate IDs
+        # Skip identifier-like integer/float-promoted columns (e.g., [1, 2, NaN, 4])
+        # since imputing a median on a customer_id or order_id makes no sense.
         non_null = df[col].dropna()
         if (
-            pd.api.types.is_integer_dtype(df[col])
-            and non_null.is_unique
-            and len(non_null) >= 3
-            and re.search(r"(^id$|_id$|^id_|sku|code)", col.lower())
+            pd.api.types.is_numeric_dtype(df[col])
+            and not pd.api.types.is_bool_dtype(df[col])
+            and (non_null % 1 == 0).all()
+            and re.search(r"(^id$|_id$|^id_|sku|code)", str(col).lower())
         ):
             continue
 

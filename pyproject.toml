@@ -1,11 +1,24 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanman"
-version = "0.6.0"
-description = "A lightweight data cleaning and auditing toolkit for Data Analysts"
+version = "0.7.0"
+description = "Instant DataFrame auditing, smart data cleaning, and SQL-ready join discovery for pandas — with zero heavy dependencies."
 readme = "README.md"
-requires-python = ">=3.8"
-dependencies = ["pandas"]
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Anthony Warlet" }
+]
+dependencies = [
+    "pandas>=2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com"
+Repository = "https://github.com"
+
+[tool.setuptools.packages.find]
+where = ["src"]

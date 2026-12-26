@@ -418,3 +418,21 @@ def test_join_flags_low_name_similarity_to_verify(capsys):
     bold.join(orders, customers, name1="orders", name2="customers")
     captured = capsys.readouterr().out
     assert "❓ TO VERIFY" in captured
+
+
+def test_fill_protects_float_promoted_ids():
+    """Ensure [1, 2, None, 4] in an ID column is never imputed with a duplicate median."""
+    df = pd.DataFrame(
+        {"customer_id": [1, 2, None, 4], "price": [10.0, None, 30.0, 40.0]}
+    )
+    res = bold.fill(df)
+    assert res["customer_id"].isna().sum() == 1
+    assert res["price"].iloc[1] == 30.0
+
+
+def test_join_ignores_round_floats_with_nan(capsys):
+    """Ensure round float amounts with NaNs ([1.0, 2.0, None]) are not treated as PKs."""
+    df1 = pd.DataFrame({"id": [1, 2, 3]})
+    df2 = pd.DataFrame({"round_price": [1.0, 2.0, None]})
+    bold.join(df1, df2)
+    assert "round_price" not in capsys.readouterr().out

@@ -1,3 +1,4 @@
+import re
 import time
 from difflib import SequenceMatcher
 
@@ -19,9 +20,13 @@ def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
         raw_series = df[col]
         na_count = int(raw_series.isna().sum())
 
-        # If a column is float64 and has NO NaNs, it is a genuine float (e.g., [1.0, 2.0, 3.0]), never an ID
-        if pd.api.types.is_float_dtype(raw_series.dtype) and na_count == 0:
-            continue
+        # If a column is float64, only promote it to a candidate PK if it has NaNs
+        # AND its column name looks like an identifier (prevents round prices [1.0, 2.0, NaN] from becoming PKs)
+        if pd.api.types.is_float_dtype(raw_series.dtype):
+            if na_count == 0 or not re.search(
+                r"(^id$|_id$|^id_|sku|code|key|ref|num)", str(col).lower()
+            ):
+                continue
 
         # Only upcast float->Int64 when NaNs exist (fixing pandas float-promoted integer IDs)
         series = raw_series.convert_dtypes() if na_count > 0 else raw_series
@@ -95,13 +100,19 @@ def join(
         set_pk2 = set(norm_pk2)
         if not set_pk2:
             continue
-
         for col1 in df1.columns:
+            # Skip genuine float columns (e.g., prices) unless their name looks like an ID
+            if pd.api.types.is_float_dtype(df1[col1].dtype) and not re.search(
+                r"(^id$|_id$|^id_|sku|code|key|ref|num)", str(col1).lower()
+            ):
+                continue
+
             norm_col1 = _normalize_key_series(df1[col1])
             if len(norm_col1) == 0:
                 continue
 
             set_col1 = set(norm_col1)
+
             overlap = len(set_col1 & set_pk2) / len(set_col1)
             name_sim = SequenceMatcher(None, col1.lower(), pk2.lower()).ratio()
 
@@ -136,7 +147,10 @@ def join(
             continue
 
         for col2 in df2.columns:
-            if pk1 in pks_1 and col2 in pks_2:
+            # Skip genuine float columns (e.g., prices) unless their name looks like an ID
+            if pd.api.types.is_float_dtype(df2[col2].dtype) and not re.search(
+                r"(^id$|_id$|^id_|sku|code|key|ref|num)", str(col2).lower()
+            ):
                 continue
 
             norm_col2 = _normalize_key_series(df2[col2])
