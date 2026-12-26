@@ -4,12 +4,17 @@ from difflib import SequenceMatcher
 
 import pandas as pd
 
+# Column names that clearly represent quantitative measures rather than foreign keys
+_MEASURE_NAMES = re.compile(
+    r"(price|prix|montant|amount|total|cost|cout|rate|taux|score|weight|poids|qty|quantit|age|height|taille)"
+)
+
 
 def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
     """
     Identifies candidate Primary Keys (PK):
     - Excludes true float columns with 0 NaNs (like round prices [1.0, 2.0, 3.0]).
-    - Only converts float columns that have NaNs (since pandas promotes integer IDs with NaNs to float64).
+    - Only converts float columns that have NaNs when their name is not a quantitative measure.
     """
     pks: dict[str, tuple[int, int]] = {}
     n_rows = len(df)
@@ -20,12 +25,9 @@ def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
         raw_series = df[col]
         na_count = int(raw_series.isna().sum())
 
-        # If a column is float64, only promote it to a candidate PK if it has NaNs
-        # AND its column name looks like an identifier (prevents round prices [1.0, 2.0, NaN] from becoming PKs)
+        # Exclude float64 columns with 0 NaNs (genuine floats) or named like quantitative measures
         if pd.api.types.is_float_dtype(raw_series.dtype):
-            if na_count == 0 or not re.search(
-                r"(^id$|_id$|^id_|sku|code|key|ref|num)", str(col).lower()
-            ):
+            if na_count == 0 or _MEASURE_NAMES.search(str(col).lower()):
                 continue
 
         # Only upcast float->Int64 when NaNs exist (fixing pandas float-promoted integer IDs)
@@ -100,10 +102,11 @@ def join(
         set_pk2 = set(norm_pk2)
         if not set_pk2:
             continue
+
         for col1 in df1.columns:
-            # Skip genuine float columns (e.g., prices) unless their name looks like an ID
-            if pd.api.types.is_float_dtype(df1[col1].dtype) and not re.search(
-                r"(^id$|_id$|^id_|sku|code|key|ref|num)", str(col1).lower()
+            # Skip columns explicitly named like prices/measures (e.g., round_price [1.0, 2.0, None])
+            if pd.api.types.is_float_dtype(df1[col1].dtype) and _MEASURE_NAMES.search(
+                str(col1).lower()
             ):
                 continue
 
@@ -112,7 +115,6 @@ def join(
                 continue
 
             set_col1 = set(norm_col1)
-
             overlap = len(set_col1 & set_pk2) / len(set_col1)
             name_sim = SequenceMatcher(None, col1.lower(), pk2.lower()).ratio()
 
@@ -147,9 +149,13 @@ def join(
             continue
 
         for col2 in df2.columns:
-            # Skip genuine float columns (e.g., prices) unless their name looks like an ID
-            if pd.api.types.is_float_dtype(df2[col2].dtype) and not re.search(
-                r"(^id$|_id$|^id_|sku|code|key|ref|num)", str(col2).lower()
+            # Skip pairs where col2 is already a PK in df2 (already evaluated in Step 1)
+            if col2 in pks_2:
+                continue
+
+            # Skip columns explicitly named like prices/measures
+            if pd.api.types.is_float_dtype(df2[col2].dtype) and _MEASURE_NAMES.search(
+                str(col2).lower()
             ):
                 continue
 
@@ -191,7 +197,6 @@ def join(
             pk_na,
             pk_dups,
         ) in matches:
-            # Avoid false positives when two unrelated ID columns share sequential numbers (order_id vs customer_id)
             likely = name_sim >= 0.65
             status = "✅" if likely else "❓ TO VERIFY"
             if not compatible:

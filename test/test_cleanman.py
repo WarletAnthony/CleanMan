@@ -436,3 +436,13 @@ def test_join_ignores_round_floats_with_nan(capsys):
     df2 = pd.DataFrame({"round_price": [1.0, 2.0, None]})
     bold.join(df1, df2)
     assert "round_price" not in capsys.readouterr().out
+
+
+def test_join_no_duplicate_1to1_and_supports_named_fk_with_nan(capsys):
+    """Ensure 1:1 relations are printed once and FKs like 'client' with NaNs are detected."""
+    clients = pd.DataFrame({"client": [1, 2, 3]})
+    orders = pd.DataFrame({"order_id": ["O1", "O2", "O3"], "client": [1, 2, None]})
+    bold.join(orders, clients, name1="orders", name2="customers")
+    out = capsys.readouterr().out
+    assert out.count("orders.client <---> customers.client") == 1
+    assert "✅ orders.client <---> customers.client" in out
