@@ -336,3 +336,85 @@ def test_format_signed_numbers_and_timestamps():
     assert res["delta"].iloc[0] == 15.83
     assert pd.api.types.is_datetime64_any_dtype(res["ts"])
     assert res["ts"].iloc[0] == pd.Timestamp("2026-04-03 09:15:00")
+
+
+# ==============================================================================
+# 8. HARDENING & FALSE-POSITIVE PROTECTION TESTS (ROAD TO v1.0.0)
+# ==============================================================================
+def test_format_european_thousands_and_ambiguous_comma(capsys):
+    """Verify '1.250,50 €' parses to 1250.5 while ambiguous '1,250' triggers a safe warning."""
+    df = pd.DataFrame(
+        {
+            "eu_price": ["1.250,50 €", "2.500,00 €", "10,00 €", "5,50 €", "100,00 €"],
+            "ambiguous": ["1,250", "2,500", "3,750", "4,125", "5,000"],
+            "mixed_bad_date": [
+                "2026-01-01",
+                "2026-01-02",
+                "2026-01-03",
+                "2026-01-04",
+                "to confirm",
+            ],
+        }
+    )
+    res = bold.format(df)
+    captured = capsys.readouterr().out
+
+    assert res["eu_price"].iloc[:2].tolist() == [1250.50, 2500.00]
+    assert pd.api.types.is_string_dtype(res["ambiguous"])
+    assert "ambiguous comma" in captured
+    assert pd.api.types.is_string_dtype(res["mixed_bad_date"])
+    assert "unreadable date(s)" in captured
+
+
+def test_fill_nullable_int64_and_boolean():
+    """Verify nullable Int64 with non-integer median upcasts cleanly and booleans use mode."""
+    df = pd.DataFrame(
+        {
+            "qty": pd.Series([1, 2, pd.NA], dtype="Int64"),
+            "active": pd.Series([True, True, False, pd.NA], dtype="boolean"),
+        }
+    )
+    res = bold.fill(df)
+
+    assert res["qty"].iloc[2] == 1.5
+    assert res["active"].iloc[3] == True
+
+
+def test_struct_cascading_header_collisions():
+    """Verify ['a', 'A', 'a_1'] resolves to ['a', 'a_1', 'a_1_1'] without collisions."""
+    df = pd.DataFrame([[1, 2, 3]], columns=["a", "A", "a_1"])
+    res = bold.struct(df)
+    assert list(res.columns) == ["a", "a_1", "a_1_1"]
+
+
+def test_text_protects_emails_cyrillic_and_acronyms_in_title_case():
+    """Verify emails, Cyrillic text, and acronyms remain intact even with case='title'."""
+    df = pd.DataFrame(
+        {
+            "email": ["  jean.dupont@mail.com  "],
+            "cyrillic": ["  Москва  "],
+            "acronym": ["U.S.A."],
+            "sentinel": ["N/A"],
+        }
+    )
+    res = bold.text(
+        df,
+        ["email", "cyrillic", "acronym", "sentinel"],
+        case="title",
+        na_values=["N/A"],
+    )
+
+    assert res["email"].iloc[0] == "jean.dupont@mail.com"
+    assert res["cyrillic"].iloc[0] == "Москва"
+    assert res["acronym"].iloc[0] == "USA"
+    assert pd.isna(res["sentinel"].iloc[0])
+
+
+def test_join_flags_low_name_similarity_to_verify(capsys):
+    """Verify overlapping numbers with unrelated column names trigger '❓ TO VERIFY'."""
+    orders = pd.DataFrame({"order_id": ["O1", "O2", "O3"], "quantity": [1, 2, 3]})
+    customers = pd.DataFrame({"customer_id": [1, 2, 3, 4, 5]})
+
+    bold.join(orders, customers, name1="orders", name2="customers")
+    captured = capsys.readouterr().out
+    assert "❓ TO VERIFY" in captured

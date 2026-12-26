@@ -9,7 +9,7 @@ def scan(
     """
     Prints a readable, console-friendly audit of a pandas DataFrame:
     - Dimensions (rows x columns)
-    - Column data types, summary statistics (numeric), or sample values
+    - Column data types, summary statistics (numeric, excluding booleans), or sample values
     - Exact duplicate rows
     - Missing values (NaN), including 100% empty columns and rows
     - Statistical outliers using the Interquartile Range (IQR) method
@@ -44,14 +44,19 @@ def scan(
         non_null = df[col].dropna()
         example = non_null.iloc[0] if len(non_null) > 0 else "Empty"
 
-        # For non-empty numeric columns, compute key distribution metrics (min, median, mean, max)
-        if pd.api.types.is_numeric_dtype(dtype) and len(non_null) > 0:
+        # For non-empty true numeric columns (excluding booleans, which pandas treats as 0/1 numbers),
+        # compute key distribution metrics and format them cleanly without scientific notation (e.g., 101 instead of 1e+02)
+        if (
+            pd.api.types.is_numeric_dtype(dtype)
+            and not pd.api.types.is_bool_dtype(dtype)
+            and len(non_null) > 0
+        ):
             c_min = non_null.min()
             c_med = non_null.median()
             c_mean = non_null.mean()
             c_max = non_null.max()
             print(
-                f"  • {col:<25} : {dtype!s:<10} | min={c_min:.2g}, med={c_med:.2g}, mean={c_mean:.2g}, max={c_max:.2g}"
+                f"  • {col:<25} : {dtype!s:<10} | min={round(float(c_min), 2):.15g}, med={round(float(c_med), 2):.15g}, mean={round(float(c_mean), 2):.15g}, max={round(float(c_max), 2):.15g}"
             )
 
         # For categorical columns, show the cardinality (unique categories) alongside a sample
@@ -123,11 +128,11 @@ def scan(
     # ==========================================================================
     # 4. STATISTICAL OUTLIER DETECTION (IQR METHOD)
     # ==========================================================================
-    # Select numeric columns while skipping any columns explicitly listed in `exclude` (e.g., IDs)
+    # Select true numeric columns (excluding booleans and user-excluded columns like IDs)
     num_cols = [
         col
         for col in df.select_dtypes(include=["number"]).columns
-        if col not in exclude
+        if col not in exclude and not pd.api.types.is_bool_dtype(df[col])
     ]
     print(f"📈 === Outlier Detection (IQR, {iqr_factor}x) ===".center(45))
     print()

@@ -1,6 +1,102 @@
+import re
 import time
+import unicodedata
 
 import pandas as pd
+
+# Transliteration map for special European characters & ligatures that Unicode NFD does not decompose
+_LIGATURES = str.maketrans(
+    {
+        "Ł": "L",
+        "ł": "l",
+        "Ø": "O",
+        "ø": "o",
+        "ß": "ss",
+        "Æ": "AE",
+        "æ": "ae",
+        "Œ": "OE",
+        "œ": "oe",
+    }
+)
+
+# Values whose punctuation carries structural meaning (emails, URLs, numbers, ISO/EU dates):
+# these are trimmed of outer whitespace but never rewritten.
+_PROTECTED = re.compile(
+    r"\S+@\S+\.\w+|(https?://|www\.)\S+|[+-]?[\d\s.,]+%?|\d{1,4}([-/.]\d{1,2}){2}([ T][\d:]+)?"
+)
+
+
+def _strip_accents(value: str) -> str:
+    """
+    Removes combining diacritical marks on Latin letters only (e.g., 'München' -> 'Munchen'),
+    while leaving non-Latin alphabets (Cyrillic 'Москва', Greek, Arabic, etc.) completely intact.
+    """
+    out, latin = [], False
+    for char in unicodedata.normalize("NFD", value.translate(_LIGATURES)):
+        if unicodedata.combining(char):
+            if latin:
+                continue
+        else:
+            latin = "LATIN" in unicodedata.name(char, "")
+        out.append(char)
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _clean(value: str, case: str | None) -> str:
+    """
+    Cleans a single non-sentinel text string:
+    - Trims outer spaces and skips protected patterns (emails, URLs, dates, pure numbers)
+    - Strips Latin diacritics and transliterates ligatures
+    - Collapses single-letter acronyms (e.g., 'U.S.A.' -> 'USA') and preserves them in title mode
+    - Preserves decimal points (e.g., '3.5') and leading minus signs on numbers (e.g., '-5')
+    - Replaces punctuation/symbols with spaces and applies target casing
+    """
+    value = value.strip()
+    if _PROTECTED.fullmatch(value):
+        return value
+
+    value = _strip_accents(value)
+    acronyms: set[str] = set()
+
+    # Collapse dotted single-letter acronyms ("U.S.A." -> "USA") and remember them for title casing
+    def collapse(match: re.Match) -> str:
+        word = match.group().replace(".", "").upper()
+        acronyms.add(word)
+        return word + " "
+
+    value = re.sub(r"\b(?:[^\W\d_]\.){2,}", collapse, value)
+
+    # Replace standalone dots with spaces while keeping decimal dots between digits ("3.5") intact
+    value = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", value)
+
+    # Keep letters/digits of any script, combining marks, decimal dots, and negative signs before digits
+    def keep(match: re.Match) -> str:
+        char, pos, full = match.group(), match.start(), match.string
+        minus = (
+            char == "-"
+            and (pos == 0 or full[pos - 1].isspace())
+            and full[pos + 1 : pos + 2].isdigit()
+        )
+        if char.isalnum() or char == "." or minus:
+            return char
+        return char if unicodedata.category(char)[0] == "M" else " "
+
+    value = re.sub(r".", keep, value, flags=re.DOTALL)
+    words = value.split()
+
+    if case == "upper":
+        return " ".join(words).upper()
+    if case == "lower":
+        return " ".join(words).lower()
+    if case == "title":
+        # Preserve detected acronyms ("USA") and existing camelCase words while title-casing standard words
+        words = [
+            w
+            if w in acronyms or (w[1:] != w[1:].lower() and w != w.upper())
+            else w.title()
+            for w in words
+        ]
+    return " ".join(words)
 
 
 def text(
@@ -11,17 +107,16 @@ def text(
 ) -> pd.DataFrame:
     """
     Standardizes text columns in a pandas DataFrame:
-    - Transliterates special European characters/ligatures (e.g., 'Łódź' -> 'Lodz', 'Straße' -> 'Strasse')
-    - Removes diacritics/accents (e.g., 'München' -> 'Munchen', 'Hyères' -> 'Hyeres')
-    - Preserves acronyms (e.g., 'U.S.A.' -> 'USA') and decimal numbers (e.g., '3.5')
-    - Strips punctuation, special characters, and redundant whitespace
+    - Converts explicit sentinel strings (e.g., ['ERROR', 'N/A', 'UNKNOWN']) to pd.NA BEFORE rewriting
+    - Protects emails, URLs, dates, and pure numbers from destructive punctuation stripping
+    - Transliterates European ligatures ('Łódź' -> 'Lodz') and strips Latin accents ('Hyères' -> 'Hyeres')
+    - Preserves non-Latin scripts ('Москва'), acronyms ('U.S.A.' -> 'USA'), and decimals ('3.5')
     - Applies consistent casing ('title', 'upper', 'lower', or None)
-    - Optionally converts explicit sentinel strings (e.g., ['ERROR', 'UNKNOWN']) to pd.NA
     """
     # Start a high-resolution timer to measure execution speed
     start_time = time.perf_counter()
 
-    # Work on an independent copy to avoid mutating the user's original DataFrame
+    # Work on an independent copy to avoid mutating the caller's DataFrame
     df = df.copy()
 
     # Allow passing either a single column name (str) or a list of column names
@@ -37,75 +132,41 @@ def text(
             print(f"⚠️ Column '{col}' not found, skipping.")
             continue
 
-        # Memorize original NaN positions BEFORE casting to string (since .astype(str) turns NaN into "nan")
+        # Memorize original NaN positions BEFORE casting to string
         is_missing = df[col].isna()
 
-        # Convert categorical columns to plain strings first so new cleaned categories can be assigned
+        # Convert categorical columns to plain strings first so cleaned values can be assigned freely
         if df[col].dtype.name == "category":
             df[col] = df[col].astype(str)
 
         # ======================================================================
-        # 1. TEXT NORMALIZATION & REGEX PIPELINE
+        # 1. OPTIONAL SENTINEL VALUE DETECTION (BEFORE REGEX REWRITING)
+        # ======================================================================
+        # Match sentinels on trimmed raw text first so values with punctuation like "N/A"
+        # or "-" are caught before punctuation is stripped.
+        raw_trimmed = df[col].astype(str).str.strip()
+        nb_na_converted = 0
+        sentinel_mask = pd.Series(False, index=df.index)
+        if targets:
+            sentinel_mask = (~is_missing) & (raw_trimmed.str.lower().isin(targets))
+            nb_na_converted = int(sentinel_mask.sum())
+
+        # ======================================================================
+        # 2. TEXT NORMALIZATION & CASING PIPELINE
+        # ======================================================================
+        # ======================================================================
+        # 2. TEXT NORMALIZATION & CASING PIPELINE
         # ======================================================================
         new_values = (
-            df[col]
-            .astype(str)
-            # Transliterate special European characters & ligatures that NFKD does not decompose
-            .str.translate(
-                str.maketrans(
-                    {
-                        "Ł": "L",
-                        "ł": "l",
-                        "Ø": "O",
-                        "ø": "o",
-                        "ß": "ss",
-                        "Æ": "AE",
-                        "æ": "ae",
-                        "Œ": "OE",
-                        "œ": "oe",
-                    }
-                )
-            )
-            # Decompose accented characters into base ASCII + combining mark, then drop the accent mark
-            .str.normalize("NFKD")
-            .str.encode("ascii", errors="ignore")
-            .str.decode("utf-8")
-            # Collapse dots inside single-letter acronyms (e.g., "U.S.A." -> "USA")
-            .str.replace(r"(?<=\b[A-Za-z])\.(?=[A-Za-z]\b|\s|$)", "", regex=True)
-            # Replace standalone dots with spaces while keeping decimal points intact (e.g., "3.5" stays "3.5")
-            .str.replace(r"(?<!\d)\.|\.(?!\d)", " ", regex=True)
-            # Replace any remaining special characters (hyphens, apostrophes, symbols) with spaces
-            .str.replace(r"[^a-zA-Z0-9.\s]", " ", regex=True)
-            # Collapse multiple consecutive spaces into a single space and trim leading/trailing spaces
-            .str.replace(r"\s+", " ", regex=True)
-            .str.strip()
+            raw_trimmed.fillna("").map(lambda v: _clean(v, case)).astype("string")
         )
 
-        # ======================================================================
-        # 2. OPTIONAL SENTINEL VALUE REPLACEMENT (e.g., "ERROR" -> pd.NA)
-        # ======================================================================
-        nb_na_converted = 0
-        if targets:
-            # Match non-null entries whose cleaned lowercase text matches any user-provided sentinel
-            na_mask = (~is_missing) & (new_values.str.lower().isin(targets))
-            nb_na_converted = int(na_mask.sum())
-            new_values[na_mask] = pd.NA
-
-        # ======================================================================
-        # 3. CASING STANDARDIZATION
-        # ======================================================================
-        if case == "upper":
-            new_values = new_values.str.upper()
-        elif case == "lower":
-            new_values = new_values.str.lower()
-        elif case == "title":
-            new_values = new_values.str.title()
-
-        # Restore original missing values so real NaNs never turn into the string "Nan"
+        # Apply sentinel NaN mask and restore original missing values
+        new_values[sentinel_mask] = pd.NA
         new_values[is_missing] = pd.NA
 
         # ======================================================================
-        # 4. AUDIT SUMMARY & COLUMN UPDATE
+        # 3. AUDIT SUMMARY & COLUMN UPDATE
         # ======================================================================
         is_now_missing = new_values.isna()
         # Count rows that were neither originally NaN nor converted to NaN, and whose text actually changed

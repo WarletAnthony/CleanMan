@@ -1,32 +1,112 @@
+import re
 import time
 
-import numpy as np
 import pandas as pd
+
+# Explicit placeholder/error strings treated as missing values (never as real text IDs)
+_SENTINELS = {"error", "unknown", "n/a", "na", "none", "null", "nan", "-", "?", ""}
+
+# Matches plain numbers with optional sign, single decimal separator, or scientific notation (e.g., "-12.50", "3e-4")
+_PLAIN = re.compile(r"[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?")
+
+# Matches numbers with consistent 3-digit thousand groupings (e.g., "1,250.00" or "1.250,50")
+_GROUPED = re.compile(r"[+-]?\d{1,3}(([.,])\d{3})(\2\d{3})*([.,]\d+)?")
+
+
+def _decimal_hint(value: str) -> str | None:
+    """
+    Inspects a single cleaned numeric string and determines which character acts as its decimal point:
+    - Returns ',' or '.' when unambiguous (e.g., '1.250,50' -> ',', '1,250.00' -> '.').
+    - Returns '?' when a single separator is followed by 3 digits (e.g., '1,250' could be 1.25 or 1250).
+    - Returns None when no separator is present (pure integer).
+    """
+    seps = [c for c in value if c in ".,"]
+    if not seps:
+        return None
+    # Both ',' and '.' appear -> the rightmost separator is always the decimal mark
+    if len(set(seps)) == 2:
+        return seps[-1]
+    # Repeated identical separator (e.g., "1.000.000") -> that separator is a thousands grouping, so the other is decimal
+    if len(seps) > 1:
+        return "." if seps[0] == "," else ","
+    # Single separator: check if it looks like a 3-digit thousands group ("1,250")
+    head, tail = value.lstrip("+-").split(seps[0])
+    if len(tail) == 3 and 1 <= len(head) <= 3 and head != "0":
+        return "?"
+    return seps[0]
+
+
+def _parse_numbers(values: pd.Series) -> tuple[pd.Series | None, str | None]:
+    """
+    Safely parses a Series of non-sentinel strings into numeric values without guessing.
+    Returns:
+    - (numeric_series, None) on unambiguous success
+    - (None, None) if the column contains non-numeric text (e.g., hybrid alphanumeric SKUs)
+    - (None, reason) if the column looks numeric but has ambiguous or inconsistent separators
+    """
+    # Step 1: Reject immediately if any non-sentinel entry is not a valid number pattern
+    if not all(_PLAIN.fullmatch(v) or _GROUPED.fullmatch(v) for v in values):
+        return None, None
+
+    # Step 2: Infer decimal vs. thousands separator across the entire column
+    hints = {_decimal_hint(v) for v in values}
+    proven = hints & {".", ","}
+
+    # Refuse conversion if some rows use '.' as decimal and others use ',' as decimal
+    if len(proven) > 1:
+        return None, "mixed decimal separators"
+    if proven:
+        decimal = proven.pop()
+    elif "?" in hints:
+        # "3.125" is standard float notation in Python/SQL; "1,250" is genuinely ambiguous (1.25 vs 1250)
+        if any("," in v for v in values):
+            return None, "ambiguous comma (decimal or thousands?)"
+        decimal = "."
+    else:
+        decimal = "."
+
+    thousands = "," if decimal == "." else "."
+
+    # Step 3: Validate thousands grouping on every single row and normalize to standard Python '.' float format
+    cleaned = []
+    for v in values:
+        integer_part = v.split(decimal)[0]
+        if v.count(decimal) > 1 or (
+            thousands in v
+            and not re.fullmatch(
+                rf"[+-]?\d{{1,3}}({re.escape(thousands)}\d{{3}})+", integer_part
+            )
+        ):
+            return None, "inconsistent thousands separators"
+        cleaned.append(v.replace(thousands, "").replace(decimal, "."))
+
+    return pd.to_numeric(pd.Series(cleaned, index=values.index)), None
 
 
 def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
     """
     Automatically detects string columns that actually store numeric values
-    (including currencies like '12,50 €' or '$1,250.00') or dates, and converts
-    them to proper numeric (int64/float64) or datetime64 types.
+    (including European/US currencies like '1.250,50 €' or '$1,250.00') or dates,
+    and converts them to proper numeric (int64/float64) or datetime64 types.
 
     Safely preserves:
     - Columns explicitly listed in `exclude`
-    - Mixed alphanumeric identifier columns (e.g., SKUs like '15298' + 'gift-card-25')
+    - Mixed alphanumeric identifier columns (e.g., SKUs like '15298' + 'GIFT-CARD-25')
     - Identifiers with leading zeros (e.g., '001', postal codes '06000')
     - Local and international phone numbers (e.g., '0612345678', '+33612345678')
+    - Columns with ambiguous separators or unreadable date strings (warns instead of corrupting)
     """
     # Start a high-resolution timer to measure total execution time
     start_time = time.perf_counter()
 
-    # Initialize an empty exclusion list if the user did not specify any columns to skip
+    # Initialize an empty exclusion list if none was provided
     if exclude is None:
         exclude = []
 
-    # Work on an independent copy to avoid mutating the user's original DataFrame
+    # Work on an independent copy to avoid mutating the caller's DataFrame
     df = df.copy()
-    # Keep track of (column_name, old_dtype, new_dtype) for the closing summary report
     converted = []
+    skipped = []
 
     for col in df.columns:
         # ======================================================================
@@ -40,17 +120,13 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
             continue
 
         old_dtype = str(df[col].dtype)
-        # Count non-null values before attempting any conversion
-        nb_valid = df[col].notna().sum()
 
         # ======================================================================
         # 2. PROTECT IDENTIFIERS WITH LEADING ZEROS & PHONE NUMBERS
         # ======================================================================
-        # Regex explanation:
-        # - ^0[\d\s]+$       : matches strings starting with '0' followed by digits/spaces
-        #                      (e.g., postal codes "06000", IDs "00142", local phones "06 12...")
-        # - ^\+\d{6,}[\d\s]*$: matches international phone numbers starting with '+' and at least
-        #                      6 digits (e.g., "+33612345678"), while allowing short signed numbers ("+12.5")
+        # Protect strings starting with '0' followed by digits/spaces (e.g., "06000", "00142")
+        # or starting with '+' followed by >= 6 digits (international phone numbers like "+33612345678"),
+        # while allowing short signed numeric deltas (e.g., "+15.83").
         is_identifier_or_phone = (
             df[col]
             .dropna()
@@ -63,10 +139,10 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
             continue
 
         # ======================================================================
-        # 3. PRE-CLEAN CURRENCIES, SEPARATORS & EXPLICIT SENTINEL TOKENS
+        # 3. PRE-CLEAN CURRENCY SYMBOLS & FILTER EXPLICIT SENTINELS
         # ======================================================================
-        # Strip currency symbols (€, $, £, ¥), standard spaces, Excel non-breaking spaces (\xa0),
-        # and common Windows-1252 encoding artifacts (â‚¬, Â£) from non-null entries.
+        # Strip currency symbols (€, $, £, ¥), whitespace, non-breaking spaces (\xa0),
+        # and Windows-1252 encoding artifacts (â‚¬, Â£) from non-null entries.
         cleaned_num = (
             df[col]
             .dropna()
@@ -74,37 +150,22 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
             .str.replace(r"[€$£¥\s\xa0]|â‚¬|Â£", "", regex=True)
         )
 
-        # Distinguish European decimal commas ("12,50") from US thousand commas ("1,250.00"):
-        # If no dot exists anywhere in the column, treat commas as decimal points.
-        # If dots are already present, treat commas as thousand separators and strip them.
-        has_dot = cleaned_num.str.contains(r"\.", regex=True).any()
-        if not has_dot:
-            cleaned_num = cleaned_num.str.replace(",", ".", regex=False)
-        else:
-            cleaned_num = cleaned_num.str.replace(",", "", regex=False)
-
-        # Explicitly map known placeholder/error tokens to pd.NA BEFORE numeric parsing.
-        # Why? Because real alphanumeric IDs (like 'GIFT-999') are NOT in this set,
-        # so they will fail numeric parsing and protect the entire column from turning into float64!
-        sentinels = {"error", "unknown", "n/a", "na", "none", "null", "nan", "-", "?"}
-        is_sentinel = cleaned_num.str.lower().isin(sentinels)
-        cleaned_num = cleaned_num.where(~is_sentinel, np.nan)
-
-        # Re-align cleaned strings onto a copy of the original Series to preserve NaN positions
-        full_cleaned = df[col].copy()
-        full_cleaned.loc[cleaned_num.index] = cleaned_num
+        # Isolate real non-sentinel values; skip if the column contains only sentinels
+        present = cleaned_num[~cleaned_num.str.lower().isin(_SENTINELS)]
+        if len(present) == 0:
+            continue
 
         # ======================================================================
-        # 4. NUMERIC TYPE INFERENCE (100% VALID NON-SENTINEL THRESHOLD)
+        # 4. NUMERIC TYPE INFERENCE (100% UNAMBIGUOUS PARSING)
         # ======================================================================
-        num_test = pd.to_numeric(full_cleaned, errors="coerce")
-        # Calculate how many non-null, non-sentinel entries existed originally
-        non_sentinel_valid = nb_valid - int(is_sentinel.sum())
-
-        # Require 100% of non-sentinel entries to parse cleanly as numbers.
-        # This guarantees hybrid SKU columns (e.g., 99% numbers + 1% text codes) stay strings.
-        if non_sentinel_valid > 0 and num_test.notna().sum() == non_sentinel_valid:
-            df[col] = num_test
+        numbers, reason = _parse_numbers(present)
+        if reason:
+            # Column looks numeric but has ambiguous/mixed formatting -> warn and keep safe as string
+            skipped.append((col, reason))
+            continue
+        if numbers is not None:
+            # Reindex onto the full DataFrame index so sentinel positions naturally become NaN
+            df[col] = numbers.reindex(df.index)
             converted.append((col, old_dtype, str(df[col].dtype)))
             continue
 
@@ -112,7 +173,7 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
         # 5. DATETIME TYPE INFERENCE (ISO YYYY-MM-DD + EUROPEAN DD/MM/YYYY)
         # ======================================================================
         # Rewrite European DD/MM/YYYY (or DD-MM-YYYY) dates to unambiguous ISO YYYY-MM-DD
-        # while preserving any trailing time component (e.g., "03/04/2026 09:15:00" -> "2026-04-03 09:15:00").
+        # while preserving any trailing timestamp (e.g., "03/04/2026 09:15:00" -> "2026-04-03 09:15:00").
         s_dates = (
             df[col]
             .astype(str)
@@ -121,19 +182,29 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
         )
         date_test = pd.to_datetime(s_dates, errors="coerce", format="mixed")
 
-        # Require at least 80% of non-sentinel valid entries to parse cleanly as dates
-        if (
-            non_sentinel_valid > 0
-            and (date_test.notna().sum() / non_sentinel_valid) >= 0.8
-        ):
-            df[col] = date_test
+        # Identify real non-null, non-sentinel values
+        is_real = df[col].notna() & ~df[col].astype(str).str.strip().str.lower().isin(
+            _SENTINELS
+        )
+        real_count = int(is_real.sum())
+        parsed = int(date_test[is_real].notna().sum())
+
+        if real_count > 0 and parsed == real_count:
+            # 100% of real values parsed cleanly as dates -> safe to convert
+            df[col] = date_test.where(is_real)
             converted.append((col, old_dtype, str(df[col].dtype)))
+        elif real_count > 0 and (parsed / real_count) >= 0.8:
+            # Mostly dates, but contains non-sentinel text (e.g., "to confirm") -> warn instead of losing data
+            bad = df.loc[is_real & date_test.isna(), col].head(3).tolist()
+            skipped.append((col, f"unreadable date(s): {bad}"))
 
     # ==========================================================================
     # 6. FORMAT CONVERSION SUMMARY & TIMER
     # ==========================================================================
     print("\n🔄 === Format Conversion Summary ===")
-    if len(converted) == 0:
+    for col, reason in skipped:
+        print(f"  ⚠️ {col:<25} : left unchanged, {reason}")
+    if len(converted) == 0 and not skipped:
         print("  ✅ All column formats are already consistent.")
     else:
         for col, old_t, new_t in converted:

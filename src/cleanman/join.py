@@ -52,7 +52,8 @@ def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
 def _same_type_family(s1: pd.Series, s2: pd.Series) -> bool:
     """
     Verifies whether two pandas Series belong to compatible data type families
-    (integer-to-integer or pure string-to-string across both `str` and `object` dtypes).
+    (integer-to-integer or pure string-to-string across both `str` and `object` dtypes)
+    so a pandas/SQL merge will not silently fail or return 0 rows.
     """
     if pd.api.types.is_integer_dtype(s1) and pd.api.types.is_integer_dtype(s2):
         return True
@@ -133,6 +134,7 @@ def join(
                         card,
                         overlap,
                         compatible,
+                        name_sim,
                         pk2_na,
                         pk2_dups,
                     )
@@ -169,6 +171,7 @@ def join(
                         card,
                         overlap,
                         compatible,
+                        name_sim,
                         pk1_na,
                         pk1_dups,
                     )
@@ -181,14 +184,34 @@ def join(
     if not matches:
         print("  ⚠️ No obvious PK/FK relationship detected between these tables.")
     else:
-        for left_key, right_key, card, overlap, compatible, pk_na, pk_dups in matches:
-            status = "✅" if compatible else "🚨 TYPE MISMATCH"
+        for (
+            left_key,
+            right_key,
+            card,
+            overlap,
+            compatible,
+            name_sim,
+            pk_na,
+            pk_dups,
+        ) in matches:
+            # Flag matches whose column names are completely unrelated (e.g., 'quantity' vs 'customer_id')
+            # so small integer columns (1, 2, 3) do not produce misleading false-positive ✅ links.
+            likely = name_sim >= 0.6
+            status = "✅" if likely else "❓ TO VERIFY"
+            if not compatible:
+                status = "🚨 TYPE MISMATCH"
+
             print(f"  {status} {left_key} <---> {right_key}")
-            print(f"     • Cardinality : {card} (FK -> PK)")
+            direction = "PK <- FK" if card == "1:N" else "FK -> PK"
+            print(f"     • Cardinality : {card} ({direction})")
             print(
                 f"     • Match rate  : {overlap * 100:.1f}% of foreign keys found in PK"
             )
 
+            if not likely:
+                print(
+                    "     • Note        : column names differ, check this link by hand"
+                )
             # Warn the analyst if the target Primary Key has residual NaNs or duplicates
             if pk_na > 0 or pk_dups > 0:
                 print(
