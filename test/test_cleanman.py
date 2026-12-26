@@ -446,3 +446,12 @@ def test_join_no_duplicate_1to1_and_supports_named_fk_with_nan(capsys):
     out = capsys.readouterr().out
     assert out.count("orders.client <---> customers.client") == 1
     assert "✅ orders.client <---> customers.client" in out
+
+
+def test_join_detects_manager_id_with_nan(capsys):
+    """Ensure whole-word measure matching does not block 'manager_id' (contains 'age') with NaNs."""
+    managers = pd.DataFrame({"manager_id": [1, 2, 3]})
+    employees = pd.DataFrame({"emp_id": ["E1", "E2", "E3"], "manager_id": [1, None, 2]})
+    bold.join(employees, managers, name1="employees", name2="managers")
+    out = capsys.readouterr().out
+    assert "✅ employees.manager_id <---> managers.manager_id" in out

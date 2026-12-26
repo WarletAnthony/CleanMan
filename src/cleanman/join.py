@@ -5,8 +5,10 @@ from difflib import SequenceMatcher
 import pandas as pd
 
 # Column names that clearly represent quantitative measures rather than foreign keys
+# Column names whose whole underscore-separated token represents a quantitative measure
 _MEASURE_NAMES = re.compile(
-    r"(price|prix|montant|amount|total|cost|cout|rate|taux|score|weight|poids|qty|quantit|age|height|taille)"
+    r"(^|_)(price|prix|montant|amount|total|cost|cout|rate|taux|score|"
+    r"weight|poids|qty|quantit[a-z]*|age|height|taille)s?(_|$)"
 )
 
 
