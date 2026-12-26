@@ -455,3 +455,30 @@ def test_join_detects_manager_id_with_nan(capsys):
     bold.join(employees, managers, name1="employees", name2="managers")
     out = capsys.readouterr().out
     assert "✅ employees.manager_id <---> managers.manager_id" in out
+
+
+def test_text_keeps_amounts_and_units():
+    values = ["-12,5 €", "$100", "3,5 kg", "-5 °C"]
+    res = bold.text(pd.DataFrame({"a": values}), "a")
+    assert res["a"].tolist() == values
+
+
+def test_join_accepts_integer_and_duplicate_column_names():
+    bold.join(pd.DataFrame([[1], [2]]), pd.DataFrame([[1], [2]]))
+    bold.join(pd.DataFrame([[1, 2]], columns=["a", "a"]), pd.DataFrame({"a": [1]}))
+
+
+def test_duplicate_columns_in_fill_format_text():
+    df = pd.DataFrame([["1", None], ["2", "3"]], columns=["a", "a"])
+    out = bold.format(df)
+    assert list(out.columns) == ["a", "a"]
+    assert all(pd.api.types.is_numeric_dtype(t) for t in out.dtypes)
+    assert bold.fill(out).isna().sum().sum() == 0
+    words = pd.DataFrame([["paul", "anne"]], columns=["a", "a"])
+    assert bold.text(words, "a").iloc[0].tolist() == ["Paul", "Anne"]
+
+
+def test_format_warns_on_us_dates(capsys):
+    res = bold.format(pd.DataFrame({"d": ["12/25/2026", "12/31/2026"]}))
+    assert res["d"].tolist() == ["12/25/2026", "12/31/2026"]
+    assert "unreadable date(s)" in capsys.readouterr().out
