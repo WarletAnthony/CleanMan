@@ -1,3 +1,4 @@
+import re
 import time
 
 import pandas as pd
@@ -24,31 +25,34 @@ def fill(
     if exclude is None:
         exclude = []
 
-    # ==========================================================================
-    # 1. RESOLVE TARGET COLUMNS TO IMPUTE
-    # ==========================================================================
+    # 1. RESOLVE TARGET COLUMNS (always respecting `exclude`, even when `cols` is a single string)
     if cols is None:
-        target_cols = [c for c in df.columns if c not in exclude]
+        raw_targets = list(df.columns)
     elif isinstance(cols, str):
-        target_cols = [cols]
+        raw_targets = [cols]
     else:
-        target_cols = [c for c in cols if c not in exclude]
+        raw_targets = list(cols)
+    target_cols = [c for c in raw_targets if c not in exclude]
 
-    # Store tuples of (column_name, filled_count, method_used, fill_value) for the final report
     filled_summary = []
 
-    # ==========================================================================
     # 2. IMPUTE MISSING VALUES BY DATA TYPE
-    # ==========================================================================
     for col in target_cols:
-        # Guard against typos if a requested column does not exist in the DataFrame
         if col not in df.columns:
             continue
 
         nb_na = int(df[col].isna().sum())
-
-        # Skip columns with zero missing values OR columns that are 100% empty
         if nb_na == 0 or nb_na == len(df):
+            continue
+
+        # Skip unique identifier-like integer columns (e.g., [1, 2, NaN, 4]) to avoid fabricating duplicate IDs
+        non_null = df[col].dropna()
+        if (
+            pd.api.types.is_integer_dtype(df[col])
+            and non_null.is_unique
+            and len(non_null) >= 3
+            and re.search(r"(^id$|_id$|^id_|sku|code)", col.lower())
+        ):
             continue
 
         # Case A: True numeric columns (excluding booleans) -> Fill with median

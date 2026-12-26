@@ -5,20 +5,30 @@ import pandas as pd
 
 
 def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
-    """Identifies strict and near-unique (<= 5% NaN, >= 95% unique) Primary Keys."""
+    """
+    Identifies candidate Primary Keys (PK):
+    - Excludes true float columns with 0 NaNs (like round prices [1.0, 2.0, 3.0]).
+    - Only converts float columns that have NaNs (since pandas promotes integer IDs with NaNs to float64).
+    """
     pks: dict[str, tuple[int, int]] = {}
     n_rows = len(df)
     if n_rows == 0:
         return pks
 
     for col in df.columns:
-        # Convert float-promoted integer columns (e.g., [1.0, 2.0, nan]) back to Int64 before checking dtype
-        series = df[col].convert_dtypes()
+        raw_series = df[col]
+        na_count = int(raw_series.isna().sum())
+
+        # If a column is float64 and has NO NaNs, it is a genuine float (e.g., [1.0, 2.0, 3.0]), never an ID
+        if pd.api.types.is_float_dtype(raw_series.dtype) and na_count == 0:
+            continue
+
+        # Only upcast float->Int64 when NaNs exist (fixing pandas float-promoted integer IDs)
+        series = raw_series.convert_dtypes() if na_count > 0 else raw_series
         dtype = series.dtype
         if pd.api.types.is_float_dtype(dtype) or pd.api.types.is_bool_dtype(dtype):
             continue
 
-        na_count = int(series.isna().sum())
         if (na_count / n_rows) > 0.05:
             continue
 
@@ -37,9 +47,12 @@ def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
 
 
 def _normalize_key_series(s: pd.Series) -> pd.Series:
-    """Normalizes nullable float-promoted integers ([1.0, 2.0]) back to clean integer strings (['1', '2'])."""
-    converted = s.dropna().convert_dtypes()
-    return converted.astype(str)
+    """Normalizes float-promoted nullable integers ([1.0, 2.0, nan]) back to clean integer strings (['1', '2'])."""
+    if pd.api.types.is_float_dtype(s.dtype) and s.isna().any():
+        converted = s.dropna().convert_dtypes()
+        if pd.api.types.is_integer_dtype(converted.dtype):
+            return converted.astype(str)
+    return s.dropna().astype(str)
 
 
 def _same_type_family(s1: pd.Series, s2: pd.Series) -> bool:
