@@ -19,10 +19,10 @@ _LIGATURES = str.maketrans(
     }
 )
 
-# Values whose punctuation carries structural meaning (emails, URLs, numbers, ISO/EU dates):
-# these are trimmed of outer whitespace but never rewritten.
+# Values whose punctuation carries structural meaning (emails, URLs, times, scientific notation,
+# programming tokens like C++/C#, numbers, and ISO/EU dates): trimmed but never rewritten.
 _PROTECTED = re.compile(
-    r"\S+@\S+\.\w+|(https?://|www\.)\S+|[+-]?[\d\s.,]+%?|\d{1,4}([-/.]\d{1,2}){2}([ T][\d:]+)?"
+    r"\S+@\S+\.\w+|(https?://|www\.)\S+|\d{1,2}:\d{2}(:\d{2})?|[+-]?\d+(\.\d+)?[eE][+-]?\d+|[A-Za-z](\+\+|#)|[+-]?[\d\s.,]+%?|\d{1,4}([-/.]\d{1,2}){2}([ T][\d:]+)?"
 )
 
 

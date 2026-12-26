@@ -38,10 +38,11 @@ def scan(
     print("📋 === Columns & Types ===".center(45))
     print()
 
-    # Iterate through each column and its inferred pandas data type
-    for col, dtype in df.dtypes.items():
-        # Filter out missing values to safely extract a representative sample value
-        non_null = df[col].dropna()
+    for idx_col in range(df.shape[1]):
+        col = df.columns[idx_col]
+        s = df.iloc[:, idx_col]
+        dtype = s.dtype
+        non_null = s.dropna()
         example = non_null.iloc[0] if len(non_null) > 0 else "Empty"
 
         # For non-empty true numeric columns (excluding booleans, which pandas treats as 0/1 numbers),

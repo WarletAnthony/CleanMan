@@ -361,7 +361,7 @@ def test_format_european_thousands_and_ambiguous_comma(capsys):
 
     assert res["eu_price"].iloc[:2].tolist() == [1250.50, 2500.00]
     assert pd.api.types.is_string_dtype(res["ambiguous"])
-    assert "ambiguous comma" in captured
+    assert "ambiguous separator" in captured
     assert pd.api.types.is_string_dtype(res["mixed_bad_date"])
     assert "unreadable date(s)" in captured
 
