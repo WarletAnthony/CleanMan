@@ -53,7 +53,7 @@ def fill(
             pd.api.types.is_numeric_dtype(df[col])
             and not pd.api.types.is_bool_dtype(df[col])
             and (non_null % 1 == 0).all()
-            and re.search(r"(^id$|_id$|^id_|sku|code)", str(col).lower())
+            and re.search(r"(^|_)(id|sku|code|key|ref|num)s?(_|$)", str(col).lower())
         ):
             continue
 
