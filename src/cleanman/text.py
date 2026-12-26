@@ -31,6 +31,10 @@ def _strip_accents(value: str) -> str:
     Removes combining diacritical marks on Latin letters only (e.g., 'München' -> 'Munchen'),
     while leaving non-Latin alphabets (Cyrillic 'Москва', Greek, Arabic, etc.) completely intact.
     """
+    # "Œting" -> "Oeting" (not "OEting") when the ligature starts a capitalized word
+    value = re.sub(
+        r"[ŒÆ](?=[a-zß-ÿ])", lambda m: "Oe" if m.group() == "Œ" else "Ae", value
+    )
     out, latin = [], False
     for char in unicodedata.normalize("NFD", value.translate(_LIGATURES)):
         if unicodedata.combining(char):
@@ -70,6 +74,13 @@ def _clean(value: str, case: str | None) -> str:
     value = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", value)
 
     # Keep letters/digits of any script, combining marks, decimal dots, and negative signs before digits
+    # Positions of "+" / "#" that belong to C++, C#, F#... anywhere in a sentence
+    language_marks = {
+        i
+        for m in re.finditer(r"(?<!\w)[A-Za-z](\+\+|#)(?![\w+#])", value)
+        for i in range(m.start(1), m.end(1))
+    }
+
     def keep(match: re.Match) -> str:
         char, pos, full = match.group(), match.start(), match.string
         minus = (
@@ -77,7 +88,7 @@ def _clean(value: str, case: str | None) -> str:
             and (pos == 0 or full[pos - 1].isspace())
             and full[pos + 1 : pos + 2].isdigit()
         )
-        if char.isalnum() or char == "." or minus:
+        if char.isalnum() or char == "." or minus or pos in language_marks:
             return char
         return char if unicodedata.category(char)[0] == "M" else " "
 
