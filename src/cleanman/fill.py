@@ -25,22 +25,25 @@ def fill(
     if exclude is None:
         exclude = []
 
+    # Work by position so that duplicate column names cannot crash the loop
+    names = list(df.columns)
+    df.columns = range(len(names))
+
     # 1. RESOLVE TARGET COLUMNS (always respecting `exclude`, even when `cols` is a single string)
     if cols is None:
-        raw_targets = list(df.columns)
+        raw_targets = list(names)
     elif isinstance(cols, str):
         raw_targets = [cols]
     else:
         raw_targets = list(cols)
-    target_cols = [c for c in raw_targets if c not in exclude]
+    target_cols = [
+        i for i, n in enumerate(names) if n in raw_targets and n not in exclude
+    ]
 
     filled_summary = []
 
     # 2. IMPUTE MISSING VALUES BY DATA TYPE
     for col in target_cols:
-        if col not in df.columns:
-            continue
-
         nb_na = int(df[col].isna().sum())
         if nb_na == 0 or nb_na == len(df):
             continue
@@ -52,7 +55,7 @@ def fill(
             pd.api.types.is_numeric_dtype(df[col])
             and not pd.api.types.is_bool_dtype(df[col])
             and (non_null % 1 == 0).all()
-            and re.search(r"(^|_)(id|sku|code|key|ref)s?(_|$)", str(col).lower())
+            and re.search(r"(^|_)(id|sku|code|key|ref)s?(_|$)", str(names[col]).lower())
         ):
             continue
 
@@ -66,7 +69,7 @@ def fill(
             if pd.api.types.is_integer_dtype(df[col]) and fill_val % 1 != 0:
                 df[col] = df[col].astype("Float64")
             df[col] = df[col].fillna(fill_val)
-            filled_summary.append((col, nb_na, "median", fill_val))
+            filled_summary.append((names[col], nb_na, "median", fill_val))
 
         # Case B: Boolean, String, Object, or Categorical columns -> Fill with mode (most frequent value)
         elif (
@@ -79,7 +82,9 @@ def fill(
             if len(modes) > 0:
                 fill_val = modes.iloc[0]
                 df[col] = df[col].fillna(fill_val)
-                filled_summary.append((col, nb_na, "mode", fill_val))
+                filled_summary.append((names[col], nb_na, "mode", fill_val))
+
+    df.columns = names
 
     # ==========================================================================
     # 3. IMPUTATION SUMMARY & TIMER
@@ -89,7 +94,7 @@ def fill(
         print("  ✅ No missing values filled.")
     else:
         for col, count, method, val in filled_summary:
-            print(f"  • {col:<25} : {count} NaN filled with {method} ({val})")
+            print(f"  • {str(col):<25} : {count} NaN filled with {method} ({val})")
 
     elapsed = time.perf_counter() - start_time
     print(f"\n⏱️ Done in {elapsed:.2f}s")

@@ -12,6 +12,20 @@ _MEASURE_NAMES = re.compile(
 )
 
 
+def _unique_names(df: pd.DataFrame) -> pd.DataFrame:
+    """Returns a view with unique string column names (integers and duplicates are safe)."""
+    used: set[str] = set()
+    names = []
+    for col in df.columns:
+        name, i = str(col), 1
+        while name in used:
+            i += 1
+            name = f"{col}_{i}"
+        used.add(name)
+        names.append(name)
+    return df.set_axis(names, axis=1)
+
+
 def _find_primary_keys(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
     """
     Identifies candidate Primary Keys (PK):
@@ -85,6 +99,7 @@ def join(
     """Discovers PK/FK relationships and recommends safe SQL join strategies."""
     start_time = time.perf_counter()
 
+    df1, df2 = _unique_names(df1), _unique_names(df2)
     pks_1 = _find_primary_keys(df1)
     pks_2 = _find_primary_keys(df2)
 

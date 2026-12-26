@@ -71,9 +71,13 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
     converted = []
     skipped = []
 
+    # Work by position so that duplicate column names are converted too
+    names = list(df.columns)
+    df.columns = range(len(names))
+
     for col in df.columns:
         if (
-            col in exclude
+            names[col] in exclude
             or not pd.api.types.is_string_dtype(df[col])
             or df[col].isna().all()
         ):
@@ -105,11 +109,11 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
         # Numeric inference
         numbers, reason = _parse_numbers(present, has_eu_currency=has_eu_currency)
         if reason:
-            skipped.append((col, reason))
+            skipped.append((names[col], reason))
             continue
         if numbers is not None:
             df[col] = numbers.reindex(df.index)
-            converted.append((col, old_dtype, str(df[col].dtype)))
+            converted.append((names[col], old_dtype, str(df[col].dtype)))
             continue
 
         # Datetime inference:
@@ -138,19 +142,34 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
 
         if real_count > 0 and parsed == real_count:
             df[col] = date_test.where(is_real)
-            converted.append((col, old_dtype, str(df[col].dtype)))
+            converted.append((names[col], old_dtype, str(df[col].dtype)))
         elif real_count > 0 and (parsed / real_count) >= 0.8:
             bad = df.loc[is_real & date_test.isna(), col].head(3).tolist()
-            skipped.append((col, f"unreadable date(s): {bad}"))
+            skipped.append((names[col], f"unreadable date(s): {bad}"))
+        elif (
+            real_count > 0
+            and df.loc[is_real, col]
+            .astype(str)
+            .str.strip()
+            .str.match(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}")
+            .mean()
+            >= 0.8
+        ):
+            bad = df.loc[is_real & date_test.isna(), col].head(3).tolist()
+            skipped.append(
+                (names[col], f"unreadable date(s), US MM/DD/YYYY? {bad}")
+            )
+
+    df.columns = names
 
     print("\n🔄 === Format Conversion Summary ===")
     for col, reason in skipped:
-        print(f"  ⚠️ {col:<25} : left unchanged, {reason}")
+        print(f"  ⚠️ {str(col):<25} : left unchanged, {reason}")
     if len(converted) == 0 and not skipped:
         print("  ✅ All column formats are already consistent.")
     else:
         for col, old_t, new_t in converted:
-            print(f"  • {col:<25} : {old_t} --> {new_t}")
+            print(f"  • {str(col):<25} : {old_t} --> {new_t}")
 
     print(f"\n⏱️ Done in {time.perf_counter() - start_time:.2f}s")
     print("-" * 40 + "\n")

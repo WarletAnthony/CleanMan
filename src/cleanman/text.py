@@ -26,6 +26,13 @@ _PROTECTED = re.compile(
 )
 
 
+# Amounts and measures ("-12,5 €", "$100", "3,5 kg", "-5 °C") must never be rewritten
+_MEASURE = re.compile(
+    r"[+-]?\s?[€$£¥]\s?[+-]?\d[\d\s.,]*"
+    r"|[+-]?\d[\d\s.,]*\s?(?:[€$£¥%]|°[CF]|(?i:eur|usd|kg|mg|g|km|cm|mm|m|cl|ml|l|h|min|s))"
+)
+
+
 def _strip_accents(value: str) -> str:
     """
     Removes combining diacritical marks on Latin letters only (e.g., 'München' -> 'Munchen'),
@@ -56,7 +63,7 @@ def _clean(value: str, case: str | None) -> str:
     - Replaces punctuation/symbols with spaces and applies target casing
     """
     value = value.strip()
-    if _PROTECTED.fullmatch(value):
+    if _PROTECTED.fullmatch(value) or _MEASURE.fullmatch(value):
         return value
 
     value = _strip_accents(value)
@@ -137,12 +144,19 @@ def text(
     # Normalize sentinel values into a lowercase set for fast O(1) lookup
     targets = {v.strip().lower() for v in na_values} if na_values else set()
 
-    for col in cols:
-        # Guard against typos if a requested column does not exist in the DataFrame
-        if col not in df.columns:
-            print(f"⚠️ Column '{col}' not found, skipping.")
-            continue
+    # Work by position so that duplicate column names cannot crash the loop
+    names = list(df.columns)
+    df.columns = range(len(names))
+    positions = []
+    for name in cols:
+        found = [i for i, n in enumerate(names) if n == name]
+        if not found:
+            print(f"⚠️ Column '{name}' not found, skipping.")
+        positions.extend(found)
 
+    for pos in positions:
+        col = pos
+        # Guard against typos if a requested column does not exist in the DataFrame
         # Memorize original NaN positions BEFORE casting to string
         is_missing = df[col].isna()
 
@@ -184,7 +198,7 @@ def text(
         changed_mask = (~is_missing) & (~is_now_missing) & (df[col] != new_values)
         nb_changed = int(changed_mask.sum())
 
-        print(f"--- Text Cleaning Summary ('{col}') ---")
+        print(f"--- Text Cleaning Summary ('{names[pos]}') ---")
         if nb_changed == 0 and nb_na_converted == 0:
             print("  No formatting inconsistencies found.")
         else:
@@ -209,6 +223,8 @@ def text(
 
         # Write the cleaned Series back into the DataFrame copy
         df[col] = new_values
+
+    df.columns = names
 
     # Print total execution time and closing separator
     elapsed = time.perf_counter() - start_time
