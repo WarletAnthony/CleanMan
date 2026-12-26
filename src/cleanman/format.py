@@ -78,7 +78,7 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
     for col in df.columns:
         if (
             names[col] in exclude
-            or not pd.api.types.is_string_dtype(df[col])
+            or not pd.api.types.is_string_dtype(df[col].dropna())
             or df[col].isna().all()
         ):
             continue
@@ -156,20 +156,18 @@ def format(df: pd.DataFrame, exclude: list[str] | None = None) -> pd.DataFrame:
             >= 0.8
         ):
             bad = df.loc[is_real & date_test.isna(), col].head(3).tolist()
-            skipped.append(
-                (names[col], f"unreadable date(s), US MM/DD/YYYY? {bad}")
-            )
+            skipped.append((names[col], f"unreadable date(s), US MM/DD/YYYY? {bad}"))
 
     df.columns = names
 
     print("\n🔄 === Format Conversion Summary ===")
     for col, reason in skipped:
-        print(f"  ⚠️ {str(col):<25} : left unchanged, {reason}")
+        print(f"  ⚠️ {col!s:<25} : left unchanged, {reason}")
     if len(converted) == 0 and not skipped:
         print("  ✅ All column formats are already consistent.")
     else:
         for col, old_t, new_t in converted:
-            print(f"  • {str(col):<25} : {old_t} --> {new_t}")
+            print(f"  • {col!s:<25} : {old_t} --> {new_t}")
 
     print(f"\n⏱️ Done in {time.perf_counter() - start_time:.2f}s")
     print("-" * 40 + "\n")
