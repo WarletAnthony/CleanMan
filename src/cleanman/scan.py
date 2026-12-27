@@ -67,10 +67,7 @@ def scan(
         print(" ✅ No exact duplicates found.\n")
     else:
         print(f" ⚠️ {nb_dup} exact duplicate row(s) found:\n")
-        # Group all identical rows together (NaN-safe) to display matching index pairs
-        dup_groups = df[df.duplicated(keep=False)].groupby(
-            list(range(df.shape[1])), dropna=False, sort=False
-        )
+
         # Handle duplicate column names safely when grouping by position
         temp = df.copy()
         temp.columns = range(temp.shape[1])
