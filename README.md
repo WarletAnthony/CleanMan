@@ -1,5 +1,10 @@
 # 🧼 CleanMan
 
+[![PyPI version](https://img.shields.io/pypi/v/cleanman)](https://pypi.org/project/cleanman/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![Feedback & Issues](https://img.shields.io/badge/Feedback-Open%20an%20Issue-orange)](https://github.com/WarletAnthony/CleanMan/issues)
+
 **Because Data Analysts spend 80% of their time cleaning messy datasets instead of analyzing them.**
 
 `cleanman` is a lightweight Python toolkit built on top of `pandas` to audit your DataFrames in milliseconds, scrub messy columns effortlessly, and discover SQL-ready joins — all with clean, timed console reports and zero heavy dependencies.
