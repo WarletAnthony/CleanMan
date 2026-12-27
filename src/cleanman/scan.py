@@ -59,19 +59,42 @@ def scan(
 
     print("\n")
 
-    # 2. EXACT DUPLICATE ROWS
+    # 2. EXACT DUPLICATE ROWS (showing exact matching index pairs like "Rows 234 & 238")
     print("👯 === Exact Duplicates ===".center(45) + "\n")
-    duplicates = df[df.duplicated(keep="first")]
-    nb_dup = len(duplicates)
+    dup_mask = df.duplicated(keep="first")
+    nb_dup = int(dup_mask.sum())
     if nb_dup == 0:
         print(" ✅ No exact duplicates found.\n")
     else:
         print(f" ⚠️ {nb_dup} exact duplicate row(s) found:\n")
-        for idx, row in duplicates.head(5).iterrows():
+        # Group all identical rows together (NaN-safe) to display matching index pairs
+        dup_groups = df[df.duplicated(keep=False)].groupby(
+            list(range(df.shape[1])), dropna=False, sort=False
+        )
+        # Handle duplicate column names safely when grouping by position
+        temp = df.copy()
+        temp.columns = range(temp.shape[1])
+        shown = 0
+        for _, grp in temp[temp.duplicated(keep=False)].groupby(
+            list(range(temp.shape[1])), dropna=False, sort=False
+        ):
+            if shown >= 5:
+                break
+            idxs = grp.index.tolist()
+            first_idx = idxs[0]
             preview = ", ".join(
-                [f"{df.columns[j]}={row.iloc[j]}" for j in range(min(4, len(row)))]
+                [
+                    f"{df.columns[j]}={grp.iloc[0, j]}"
+                    for j in range(min(4, temp.shape[1]))
+                ]
             )
-            print(f"    • Row {idx:<5} : {preview} ...")
+            for dup_idx in idxs[1:]:
+                if shown >= 5:
+                    break
+                print(
+                    f"    • Rows {first_idx} & {dup_idx} are 100% identical : {preview} ..."
+                )
+                shown += 1
         if nb_dup > 5:
             print(f"    ... and {nb_dup - 5} more duplicate row(s).")
         print()
