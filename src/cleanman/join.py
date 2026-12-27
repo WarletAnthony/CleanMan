@@ -135,7 +135,7 @@ def join(
             overlap = len(set_col1 & set_pk2) / len(set_col1)
             name_sim = SequenceMatcher(None, col1.lower(), pk2.lower()).ratio()
 
-            if overlap >= min_overlap or (name_sim >= 0.7 and overlap > 0.1):
+            if overlap >= min_overlap or (name_sim >= 0.7 and overlap > 0):
                 card = (
                     "1:1"
                     if norm_col1.is_unique

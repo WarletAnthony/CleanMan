@@ -60,7 +60,7 @@ bold.scan(df)
 
 ---
 
-## 🛠️ Core Arsenal (`v1.0.5`)
+## 🛠️ Core Arsenal (`v1.0.6`)
 
 | Command | Role | What It Does |
 | :--- | :--- | :--- |
