@@ -55,7 +55,9 @@ def fill(
             pd.api.types.is_numeric_dtype(df[col])
             and not pd.api.types.is_bool_dtype(df[col])
             and (non_null % 1 == 0).all()
-            and re.search(r"(^|_)(id|sku|code|key|ref)s?(_|$)", str(names[col]).lower())
+            and re.search(
+                r"(^|_)(id|sku|code|key|ref|ean)s?(_|$)", str(names[col]).lower()
+            )
         ):
             continue
 
@@ -94,7 +96,7 @@ def fill(
         print("  ✅ No missing values filled.")
     else:
         for col, count, method, val in filled_summary:
-            print(f"  • {str(col):<25} : {count} NaN filled with {method} ({val})")
+            print(f"  • {col!s:<25} : {count} NaN filled with {method} ({val})")
 
     elapsed = time.perf_counter() - start_time
     print(f"\n⏱️ Done in {elapsed:.2f}s")

@@ -211,6 +211,11 @@ bold.join(orders, customers, name1="orders", name2="customers")
 * [x] **`bold.join(df1, df2)`:** Automatic PK/FK discovery & SQL join compatibility audit.
 
 ---
+💬 Feedback & Contributions
+
+Found a bug, an edge case, or have an idea to make CleanMan even sharper?
+Feel free to open an issue on GitHub or leave a ⭐ if it saved you time!
+
 
 ## 👤 Author & License
 
