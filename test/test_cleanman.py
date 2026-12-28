@@ -482,3 +482,23 @@ def test_format_warns_on_us_dates(capsys):
     res = bold.format(pd.DataFrame({"d": ["12/25/2026", "12/31/2026"]}))
     assert res["d"].tolist() == ["12/25/2026", "12/31/2026"]
     assert "unreadable date(s)" in capsys.readouterr().out
+
+
+def test_scan_html_report_default_and_disable(tmp_path, monkeypatch):
+    """Verify scan() creates 'audit.html' by default and skips file creation when report=False."""
+    monkeypatch.chdir(tmp_path)
+    df = pd.DataFrame({"id": ["A", "A", "B"], "val": [10.0, 10.0, 500.0]})
+
+    # 1. Default behavior creates audit.html without opening a browser during tests
+    bold.scan(df, open_browser=False)
+    default_report = tmp_path / "audit.html"
+    assert default_report.exists()
+    html = default_report.read_text(encoding="utf-8")
+    assert "CleanMan" in html
+    assert "Rows 0 &amp; 1" in html
+
+    # 2. Passing report=False or report="False" disables file output
+    default_report.unlink()
+    bold.scan(df, report=False, open_browser=False)
+    bold.scan(df, report="False", open_browser=False)
+    assert not default_report.exists()

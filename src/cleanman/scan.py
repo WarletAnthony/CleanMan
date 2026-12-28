@@ -1,16 +1,283 @@
 import time
+import webbrowser
+from datetime import datetime
+from html import escape
+from pathlib import Path
 
 import pandas as pd
 
 
+def _build_html_report(
+    df: pd.DataFrame,
+    iqr_factor: float,
+    exclude: list[str],
+    elapsed: float,
+) -> str:
+    """Builds a self-contained 2-tab HTML audit report with side-by-side duplicate row tables."""
+    n_rows, n_cols = df.shape
+    temp = df.copy()
+    temp.columns = range(n_cols)
+
+    col_rows_html = []
+    missing_cols_count = 0
+    total_missing_cells = 0
+
+    for j in range(n_cols):
+        col_name = escape(str(df.columns[j]))
+        s = df.iloc[:, j]
+        dtype = escape(str(s.dtype))
+        na_count = int(s.isna().sum())
+        total_missing_cells += na_count
+        if na_count > 0:
+            missing_cols_count += 1
+        na_pct = (na_count / n_rows * 100) if n_rows > 0 else 0.0
+
+        if na_count == 0:
+            miss_html = '<span class="badge badge-ok">0 (0.0%)</span>'
+        elif na_count == n_rows:
+            miss_html = f'<div class="bar-wrap"><div class="bar-bg"><div class="bar-fill-danger" style="width:100%"></div></div><span class="badge badge-danger">{na_count:,} (100.0%)</span></div>'
+        else:
+            miss_html = f'<div class="bar-wrap"><div class="bar-bg"><div class="bar-fill" style="width:{min(na_pct, 100):.1f}%"></div></div><span><strong>{na_count:,}</strong> ({na_pct:.1f}%)</span></div>'
+
+        non_null = s.dropna()
+        example = (
+            escape(str(non_null.iloc[0])) if len(non_null) > 0 else "Empty (all NaN)"
+        )
+        if (
+            pd.api.types.is_numeric_dtype(s.dtype)
+            and not pd.api.types.is_bool_dtype(s.dtype)
+            and len(non_null) > 0
+        ):
+            stats_html = (
+                f'<span class="mono">min={round(float(non_null.min()), 2):.15g} | '
+                f"med={round(float(non_null.median()), 2):.15g} | "
+                f"mean={round(float(non_null.mean()), 2):.15g} | "
+                f"max={round(float(non_null.max()), 2):.15g}</span>"
+            )
+        elif str(s.dtype) == "category":
+            stats_html = f"{s.nunique()} unique categories (e.g., <em>{example}</em>)"
+        else:
+            stats_html = f"e.g., <em>{example}</em>"
+
+        col_rows_html.append(
+            f'<tr><td class="mono">{j}</td><td><strong>{col_name}</strong></td>'
+            f'<td><span class="badge badge-type">{dtype}</span></td>'
+            f"<td>{miss_html}</td><td>{stats_html}</td></tr>"
+        )
+
+    empty_cols = [
+        str(df.columns[j]) for j in range(n_cols) if df.iloc[:, j].isna().all()
+    ]
+    empty_rows = int(df.isna().all(axis=1).sum()) if n_cols > 0 else 0
+    if empty_cols or empty_rows > 0:
+        empty_html = (
+            f'<div class="alert alert-danger">🚨 <strong>{len(empty_cols)} completely empty column(s):</strong> '
+            f"<code>{escape(str(empty_cols))}</code> · <strong>{empty_rows} completely empty row(s)</strong></div>"
+        )
+    else:
+        empty_html = '<div class="alert alert-ok">✅ No completely empty columns or rows detected.</div>'
+    dup_mask = temp.duplicated(keep="first")
+    nb_dup = int(dup_mask.sum())
+    dup_pct = (nb_dup / n_rows * 100) if n_rows > 0 else 0.0
+    dup_cards_html = []
+
+    if nb_dup > 0 and n_cols > 0:
+        headers_th = "".join(f"<th>{escape(str(c))}</th>" for c in df.columns)
+        pair_num = 0
+        for _, grp in temp[temp.duplicated(keep=False)].groupby(
+            list(range(n_cols)), dropna=False, sort=False
+        ):
+            idxs = grp.index.tolist()
+            first_idx = idxs[0]
+            for dup_idx in idxs[1:]:
+                pair_num += 1
+                row_a = "".join(
+                    f'<td class="mono">{escape(str(df.loc[first_idx].iloc[k]))}</td>'
+                    for k in range(n_cols)
+                )
+                row_b = "".join(
+                    f'<td class="mono">{escape(str(df.loc[dup_idx].iloc[k]))}</td>'
+                    for k in range(n_cols)
+                )
+                dup_cards_html.append(
+                    f'<div class="dup-card">'
+                    f'<div class="dup-card-header"><span class="badge badge-warn">Duplicate #{pair_num}</span> '
+                    f"<strong>Rows {escape(str(first_idx))} &amp; {escape(str(dup_idx))}</strong> are 100% identical across all {n_cols} columns</div>"
+                    f'<div class="table-scroll"><table><thead><tr><th>Index</th>{headers_th}</tr></thead>'
+                    f"<tbody><tr><td><strong>{escape(str(first_idx))}</strong></td>{row_a}</tr>"
+                    f"<tr><td><strong>{escape(str(dup_idx))}</strong></td>{row_b}</tr></tbody></table></div>"
+                    f"</div>"
+                )
+    else:
+        dup_cards_html.append(
+            '<div class="alert alert-ok">✅ No exact duplicate rows found in this DataFrame.</div>'
+        )
+
+    outlier_rows_html = []
+    total_outliers = 0
+    outlier_cols_count = 0
+    for j in range(n_cols):
+        col = df.columns[j]
+        s = df.iloc[:, j]
+        if (
+            col not in exclude
+            and pd.api.types.is_numeric_dtype(s.dtype)
+            and not pd.api.types.is_bool_dtype(s.dtype)
+        ):
+            q1, q3 = s.quantile(0.25), s.quantile(0.75)
+            iqr = q3 - q1
+            low, high = q1 - iqr_factor * iqr, q3 + iqr_factor * iqr
+            outliers = s[(s < low) | (s > high)]
+            if len(outliers) > 0:
+                outlier_cols_count += 1
+                total_outliers += len(outliers)
+                ex = escape(str(outliers.head(5).tolist()))
+                suf = " ..." if len(outliers) > 5 else ""
+                outlier_rows_html.append(
+                    f"<tr><td><strong>{escape(str(col))}</strong></td>"
+                    f'<td><span class="badge badge-warn">{len(outliers):,} outlier(s)</span></td>'
+                    f'<td class="mono">[{round(float(low), 2):.15g} ; {round(float(high), 2):.15g}]</td>'
+                    f'<td class="mono">{ex}{suf}</td></tr>'
+                )
+
+    if outlier_rows_html:
+        outliers_section = (
+            "<table><thead><tr><th>Column</th><th>Outlier Count</th>"
+            "<th>Valid IQR Fence [Lower ; Upper]</th><th>Sample Outliers</th></tr></thead>"
+            f"<tbody>{''.join(outlier_rows_html)}</tbody></table>"
+        )
+    else:
+        outliers_section = (
+            '<div class="alert alert-ok">✅ No statistical outliers detected.</div>'
+        )
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    dup_kpi_cls = "kpi-warn" if nb_dup > 0 else "kpi-ok"
+    miss_kpi_cls = (
+        "kpi-danger"
+        if empty_cols
+        else ("kpi-warn" if total_missing_cells > 0 else "kpi-ok")
+    )
+    out_kpi_cls = "kpi-warn" if total_outliers > 0 else "kpi-ok"
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CleanMan — DataFrame Scan Report</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f9; color: #0f172a; margin: 0; padding: 28px 18px; line-height: 1.5; }}
+    .container {{ max-width: 1120px; margin: 0 auto; background: #ffffff; border-radius: 14px; box-shadow: 0 10px 30px rgba(15,23,42,0.06); padding: 32px 36px; }}
+    .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 20px; }}
+    .header h1 {{ margin: 0; font-size: 24px; }}
+    .subtitle, .meta {{ color: #64748b; font-size: 13px; }}
+    .meta {{ text-align: right; }}
+    .tabs {{ display: flex; gap: 10px; border-bottom: 2px solid #e2e8f0; margin-bottom: 24px; }}
+    .tab-btn {{ padding: 10px 18px; border: none; background: none; font-size: 14px; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }}
+    .tab-btn.active {{ color: #0f172a; border-bottom-color: #2563eb; }}
+    .tab-pane {{ display: none; }}
+    .tab-pane.active {{ display: block; }}
+    .kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }}
+    .kpi {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; }}
+    .kpi-label {{ font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
+    .kpi-value {{ font-size: 22px; font-weight: 700; margin-top: 6px; }}
+    .kpi-sub {{ font-size: 12px; color: #64748b; margin-top: 2px; }}
+    .kpi-ok {{ border-left: 4px solid #10b981; }}
+    .kpi-warn {{ border-left: 4px solid #f59e0b; }}
+    .kpi-danger {{ border-left: 4px solid #ef4444; }}
+    h2 {{ font-size: 17px; margin-top: 28px; margin-bottom: 12px; color: #1e293b; }}
+    .alert {{ padding: 12px 16px; border-radius: 8px; font-size: 14px; margin-bottom: 14px; }}
+    .alert-danger {{ background: #fee2e2; color: #b91c1c; border-left: 4px solid #ef4444; }}
+    .alert-ok {{ background: #dcfce7; color: #15803d; border-left: 4px solid #10b981; }}
+    table {{ width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }}
+    th {{ background: #f1f5f9; text-align: left; padding: 9px 12px; color: #475569; border-bottom: 1px solid #cbd5e1; white-space: nowrap; }}
+    td {{ padding: 9px 12px; border-bottom: 1px solid #e2e8f0; }}
+    .table-scroll {{ overflow-x: auto; }}
+    .dup-card {{ border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 18px; overflow: hidden; }}
+    .dup-card-header {{ background: #fffbeb; padding: 10px 14px; border-bottom: 1px solid #fde68a; font-size: 14px; }}
+    .badge {{ display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; font-family: monospace; }}
+    .badge-type {{ background: #e0f2fe; color: #0369a1; }}
+    .badge-ok {{ background: #dcfce7; color: #15803d; }}
+    .badge-warn {{ background: #fef3c7; color: #b45309; }}
+    .badge-danger {{ background: #fee2e2; color: #b91c1c; }}
+    .bar-wrap {{ display: inline-flex; align-items: center; gap: 8px; }}
+    .bar-bg {{ background: #e2e8f0; border-radius: 4px; height: 8px; width: 90px; overflow: hidden; }}
+    .bar-fill {{ background: #f59e0b; height: 100%; }}
+    .bar-fill-danger {{ background: #ef4444; height: 100%; }}
+    .mono {{ font-family: monospace; font-size: 12.5px; color: #334155; }}
+    .footer {{ margin-top: 32px; padding-top: 14px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; display: flex; justify-content: space-between; }}
+    @media print {{ body {{ background: #fff; padding: 0; }} .container {{ box-shadow: none; padding: 0; }} .tabs {{ display: none; }} .tab-pane {{ display: block !important; }} #tab-dups {{ page-break-before: always; }} }}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div><h1>🧼 CleanMan — DataFrame Scan Report</h1><div class="subtitle">Automated structural, statistical &amp; duplicate row audit</div></div>
+      <div class="meta">Generated: <strong>{now_str}</strong><br>Execution time: <strong>{elapsed:.2f}s</strong></div>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('tab-overview', this)">📊 Overview &amp; Statistics</button>
+      <button class="tab-btn" onclick="showTab('tab-dups', this)">👯 Exact Duplicates ({nb_dup})</button>
+    </div>
+    <div id="tab-overview" class="tab-pane active">
+      <div class="kpis">
+        <div class="kpi kpi-ok"><div class="kpi-label">Shape</div><div class="kpi-value">{n_rows:,} × {n_cols}</div><div class="kpi-sub">{n_rows:,} rows · {n_cols} columns</div></div>
+        <div class="kpi {dup_kpi_cls}"><div class="kpi-label">Exact Duplicates</div><div class="kpi-value">{nb_dup:,} rows</div><div class="kpi-sub">{dup_pct:.1f}% of dataset</div></div>
+        <div class="kpi {miss_kpi_cls}"><div class="kpi-label">Missing Values</div><div class="kpi-value">{total_missing_cells:,} cells</div><div class="kpi-sub">Across {missing_cols_count} column(s)</div></div>
+        <div class="kpi {out_kpi_cls}"><div class="kpi-label">Outliers (IQR {iqr_factor}x)</div><div class="kpi-value">{total_outliers:,} values</div><div class="kpi-sub">Across {outlier_cols_count} column(s)</div></div>
+      </div>
+      <h2>📋 1. Columns, Data Types &amp; Completeness</h2>
+      <div class="table-scroll"><table><thead><tr><th>#</th><th>Column Name</th><th>Dtype</th><th>Missing (NaN)</th><th>Summary Statistics / Sample Value</th></tr></thead><tbody>{"".join(col_rows_html) if col_rows_html else '<tr><td colspan="5">Empty DataFrame (0 columns)</td></tr>'}</tbody></table></div>
+      <h2>🕳️ 2. Empty Columns &amp; Empty Rows</h2>{empty_html}
+      <h2>📈 3. Statistical Outlier Detection (IQR, {iqr_factor}x)</h2>{outliers_section}
+    </div>
+    <div id="tab-dups" class="tab-pane">
+      <h2>👯 Exact Duplicate Pairs — Full Row Comparison ({nb_dup} duplicate row(s))</h2>
+      <p style="color:#64748b; font-size:13px; margin-top:-6px; margin-bottom:18px;">Each card below displays the original row alongside its exact duplicate across every column in the DataFrame.</p>
+      {"".join(dup_cards_html)}
+    </div>
+    <div class="footer"><span>Generated by <strong>CleanMan</strong> · Lightweight Pandas Data Auditing</span><span>Tip: Press <strong>Ctrl + P</strong> to print or save as a multi-page PDF</span></div>
+  </div>
+  <script>function showTab(id, btn) {{ document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active')); document.getElementById(id).classList.add('active'); btn.classList.add('active'); }}</script>
+</body>
+</html>"""
+
+
+def _write_report_if_enabled(
+    df: pd.DataFrame,
+    iqr_factor: float,
+    exclude: list[str],
+    elapsed: float,
+    report: str | bool | None,
+    open_browser: bool = True,
+) -> None:
+    """Writes the HTML report and opens it in the default browser unless disabled."""
+    if report and str(report).strip().lower() not in {"false", "none", ""}:
+        out_path = Path("audit.html" if report is True else str(report)).resolve()
+        out_path.write_text(
+            _build_html_report(df, iqr_factor, exclude, elapsed),
+            encoding="utf-8",
+        )
+        print(f"📄 HTML audit report saved to: {out_path.name}")
+        if open_browser:
+            try:
+                webbrowser.open(out_path.as_uri())
+            except Exception:
+                pass
+
+
 def scan(
-    df: pd.DataFrame, iqr_factor: float = 1.5, exclude: list[str] | None = None
+    df: pd.DataFrame,
+    iqr_factor: float = 1.5,
+    exclude: list[str] | None = None,
+    report: str | bool | None = "audit.html",
+    open_browser: bool = True,
 ) -> None:
     """
-    Prints a readable, console-friendly audit of a pandas DataFrame:
+    Prints a readable, console-friendly audit of a pandas DataFrame and generates a 2-tab HTML report
+    ('audit.html' by default, opened automatically in the default browser; pass report=False to disable):
     - Dimensions (rows x columns)
     - Column data types, summary statistics (numeric, excluding booleans), or sample values
-    - Exact duplicate rows
+    - Exact duplicate rows (with side-by-side comparison tables in the HTML report)
     - Missing values (NaN), including 100% empty columns and rows
     - Statistical outliers using the Interquartile Range (IQR) method
     Safe even when the DataFrame contains duplicate column names.
@@ -26,7 +293,6 @@ def scan(
 
     print(f"📐 Shape: {df.shape[0]} rows x {df.shape[1]} columns\n\n")
 
-    # 1. COLUMNS & TYPES (iterated by position via iloc to handle duplicate column names)
     print("📋 === Columns & Types ===".center(45) + "\n")
     for idx_col in range(df.shape[1]):
         col = df.columns[idx_col]
@@ -59,7 +325,6 @@ def scan(
 
     print("\n")
 
-    # 2. EXACT DUPLICATE ROWS (showing exact matching index pairs like "Rows 234 & 238")
     print("👯 === Exact Duplicates ===".center(45) + "\n")
     dup_mask = df.duplicated(keep="first")
     nb_dup = int(dup_mask.sum())
@@ -67,8 +332,6 @@ def scan(
         print(" ✅ No exact duplicates found.\n")
     else:
         print(f" ⚠️ {nb_dup} exact duplicate row(s) found:\n")
-
-        # Handle duplicate column names safely when grouping by position
         temp = df.copy()
         temp.columns = range(temp.shape[1])
         shown = 0
@@ -96,7 +359,6 @@ def scan(
             print(f"    ... and {nb_dup - 5} more duplicate row(s).")
         print()
 
-    # 3. MISSING VALUES (NaN) & EMPTY STRUCTURES
     print("🕳️ === Missing Values (NaN) ===".center(45) + "\n")
     empty_cols = [
         df.columns[j] for j in range(df.shape[1]) if df.iloc[:, j].isna().all()
@@ -122,7 +384,6 @@ def scan(
         print(" ✅ No missing values found.")
     print()
 
-    # 4. STATISTICAL OUTLIER DETECTION (IQR METHOD via iloc)
     num_indices = [
         j
         for j in range(df.shape[1])
@@ -134,7 +395,9 @@ def scan(
 
     if len(num_indices) == 0:
         print("  No numeric columns found.")
-        print(f"\n⏱️ Done in {time.perf_counter() - start_time:.2f}s")
+        elapsed = time.perf_counter() - start_time
+        _write_report_if_enabled(df, iqr_factor, exclude, elapsed, report, open_browser)
+        print(f"\n⏱️ Done in {elapsed:.2f}s")
         print("-" * 40 + "\n")
         return
 
@@ -158,5 +421,8 @@ def scan(
     if no_outliers:
         print(" ✅ No outliers detected.")
 
-    print(f"\n⏱️ Done in {time.perf_counter() - start_time:.2f}s")
+    elapsed = time.perf_counter() - start_time
+    _write_report_if_enabled(df, iqr_factor, exclude, elapsed, report, open_browser)
+
+    print(f"\n⏱️ Done in {elapsed:.2f}s")
     print("-" * 40 + "\n")
