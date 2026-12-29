@@ -13,7 +13,7 @@
 
 ## ✨ Why CleanMan?
 
-* **⚡ Instant Console Reports:** Get clear, timed (`⏱️ Done in 0.02s`) visual audits directly in your terminal or Jupyter Notebook — no heavy HTML rendering required.
+* **⚡ Instant Console & Browser Reports:** Get clear, timed (`⏱️ Done in 0.02s`) visual audits in your terminal **and** an automatic, self-contained **3-tab HTML report (`audit.html`)** opened straight in your browser (with zero heavy rendering libraries).
 * **🛡️ Safe by Design:** Protects leading-zero identifiers (`"001"`, postal codes `"06000"`), international phone numbers (`"+33612345678"`), and original `NaN` values without silent destructive overwrites.
 * **🌍 Real-World Ready:** Handles European & US currencies (`"1 250,50 €"`, `"$45.00"`), mixed ISO/European dates (`"25/12/2026"` & `"2026-12-27"`), diacritics (`"München"`, `"Hyères"`), acronyms (`"U.S.A."`), and `category` columns.
 * **🔗 SQL Join Discovery:** Automatically detects Primary Keys (`PK`) and Foreign Keys (`FK`) across two DataFrames, checks type compatibility, computes match rates, and recommends `LEFT` vs `INNER JOIN`.
@@ -60,16 +60,17 @@ bold.scan(df)
 
 ---
 
-## 🛠️ Core Arsenal (`v1.1.0`)
+## 🛠 Core Arsenal ( v1.2.0 )
 
 | Command | Role | What It Does |
 | :--- | :--- | :--- |
-| **`bold.scan(df)`** | **Audit** | Prints shape, column types, `min`/`med`/`mean`/`max` stats, exact duplicates, missing values (`NaN`), empty structures, and IQR outliers. |
+| **`bold.scan(df)`** | **Audit & HTML** | Prints shape, column types, `min` / `med` / `mean` / `max` stats, exact duplicates, missing values (`NaN`), empty structures, and IQR outliers — **and opens a 3-tab HTML report (`audit.html`)** in your browser. |
 | **`bold.struct(df)`** | **Structure** | Standardizes column headers to `snake_case` (Latin accents removed, other alphabets kept) and removes 100% empty rows and columns. |
-| **`bold.format(df)`** | **Types** | Converts string numbers, currencies (`€`, `$`, `£`), and mixed dates to `int64`/`float64`/`datetime64`, while protecting leading-zero IDs and `+` phone numbers. |
-| **`bold.text(df, cols)`** | **Text** | Strips Latin accents, keeps amounts, units, `C++`/`C#`, preserves acronyms (`U.S.A.` → `USA`) and decimals, standardizes casing (`title`, `upper`, `lower`, `None`), and converts explicit `na_values` to `pd.NA`. |
+| **`bold.format(df)`** | **Types** | Converts string numbers, currencies (`€`, `$`, `£`), and mixed dates to `int64` / `float64` / `datetime64`, while protecting leading-zero IDs and `+` phone numbers. |
+| **`bold.text(df, cols)`** | **Text** | Strips Latin accents, keeps amounts, units, `C++` / `C#`, preserves acronyms (`U.S.A.` → `USA`) and decimals, standardizes casing (`title`, `upper`, `lower`, `None`), and converts explicit `na_values` to `pd.NA`. |
 | **`bold.fill(df)`** | **Impute** | Fills missing numeric values with the **median** and text/categorical values with the **mode** (skips `datetime64`, 100% empty columns and identifier-like columns such as `id`, `customer_id`, `sku`). |
 | **`bold.join(df1, df2)`** | **SQL Prep** | Discovers candidate Primary Keys (`NOT NULL` + `UNIQUE`) and Foreign Keys via set intersection & lexical similarity, reporting cardinality (`1:1`, `N:1`, `1:N`) and match rate (`%`). |
+
 
 ---
 
@@ -115,6 +116,14 @@ bold.scan(df, iqr_factor=1.5, exclude=["transaction_id"])
 ⏱️ Done in 0.02s
 ----------------------------------------
 ```
+
+By default, `bold.scan(df)` also generates **`audit.html`** and opens it automatically in your browser (pass `report=False` to disable, or `IQR=2.0` to adjust sensitivity):
+
+```text
+![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/audit_preview.png)
+```
+*(Tip: Press `Ctrl + P` inside the report to export all 3 tabs as a clean multi-page PDF).*
+
 
 ---
 
