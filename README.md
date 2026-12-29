@@ -119,10 +119,9 @@ bold.scan(df, iqr_factor=1.5, exclude=["transaction_id"])
 
 By default, `bold.scan(df)` also generates **`audit.html`** and opens it automatically in your browser (pass `report=False` to disable, or `IQR=2.0` to adjust sensitivity):
 
-```text
+
 ![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/audit_preview.png)
-```
-*(Tip: Press `Ctrl + P` inside the report to export all 3 tabs as a clean multi-page PDF).*
+
 
 
 ---
