@@ -126,6 +126,8 @@ By default, `bold.scan(df)` also generates **`audit.html`** and opens it automat
 
 ![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/Outliers.png)
 
+![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/image.png)
+
 ---
 
 ### 2. Structure & Header Cleanup (`bold.struct`)
