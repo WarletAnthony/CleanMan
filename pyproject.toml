@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanman"
-version = "1.2.0"
+version = "1.2.1"
 description = "Instant DataFrame auditing, smart data cleaning, and SQL-ready join discovery for pandas — with zero heavy dependencies."
 
 readme = "README.md"
