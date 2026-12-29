@@ -122,7 +122,9 @@ By default, `bold.scan(df)` also generates **`audit.html`** and opens it automat
 
 ![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/audit_preview.png)
 
+![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/duplicates.png)
 
+![CleanMan 3-Tab HTML Audit Report](https://raw.githubusercontent.com/WarletAnthony/CleanMan/main/docs/Outliers.png)
 
 ---
 
