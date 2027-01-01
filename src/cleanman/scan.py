@@ -92,32 +92,46 @@ def _build_html_report(
     dup_cards_html = []
     headers_th = "".join(f"<th>{escape(str(c))}</th>" for c in df.columns)
 
+    pos_temp = temp.reset_index(drop=True)
+    orig_index = df.index
+
     if nb_dup > 0 and n_cols > 0:
         pair_num = 0
-        for _, grp in temp[temp.duplicated(keep=False)].groupby(
+        max_dup_cards = 200
+        for _, grp in pos_temp[pos_temp.duplicated(keep=False)].groupby(
             list(range(n_cols)), dropna=False, sort=False
         ):
-            idxs = grp.index.tolist()
-            first_idx = idxs[0]
-            for dup_idx in idxs[1:]:
+            if pair_num >= max_dup_cards:
+                break
+            pos_list = grp.index.tolist()
+            first_pos = pos_list[0]
+            first_label = escape(str(orig_index[first_pos]))
+            for dup_pos in pos_list[1:]:
+                if pair_num >= max_dup_cards:
+                    break
                 pair_num += 1
+                dup_label = escape(str(orig_index[dup_pos]))
                 row_a = "".join(
-                    f'<td class="mono">{escape(str(df.loc[first_idx].iloc[k]))}</td>'
+                    f'<td class="mono">{escape(str(df.iloc[first_pos, k]))}</td>'
                     for k in range(n_cols)
                 )
                 row_b = "".join(
-                    f'<td class="mono">{escape(str(df.loc[dup_idx].iloc[k]))}</td>'
+                    f'<td class="mono">{escape(str(df.iloc[dup_pos, k]))}</td>'
                     for k in range(n_cols)
                 )
                 dup_cards_html.append(
                     f'<div class="dup-card">'
                     f'<div class="dup-card-header"><span class="badge badge-warn">Duplicate #{pair_num}</span> '
-                    f"<strong>Rows {escape(str(first_idx))} &amp; {escape(str(dup_idx))}</strong> are 100% identical across all {n_cols} columns</div>"
+                    f"<strong>Rows {first_label} &amp; {dup_label}</strong> are 100% identical across all {n_cols} columns</div>"
                     f'<div class="table-scroll"><table><thead><tr><th>Index</th>{headers_th}</tr></thead>'
-                    f"<tbody><tr><td><strong>{escape(str(first_idx))}</strong></td>{row_a}</tr>"
-                    f"<tr><td><strong>{escape(str(dup_idx))}</strong></td>{row_b}</tr></tbody></table></div>"
+                    f"<tbody><tr><td><strong>{first_label}</strong></td>{row_a}</tr>"
+                    f"<tr><td><strong>{dup_label}</strong></td>{row_b}</tr></tbody></table></div>"
                     f"</div>"
                 )
+        if nb_dup > max_dup_cards:
+            dup_cards_html.append(
+                f'<div class="alert alert-danger">⚠️ Showing first {max_dup_cards:,} duplicate pairs out of {nb_dup:,} total duplicate rows to keep the HTML report fast.</div>'
+            )
     else:
         dup_cards_html.append(
             '<div class="alert alert-ok">✅ No exact duplicate rows found in this DataFrame.</div>'
@@ -127,6 +141,7 @@ def _build_html_report(
     outlier_cards_html = []
     total_outliers = 0
     outlier_cols_count = 0
+    max_outlier_rows = 500
 
     for j in range(n_cols):
         col = df.columns[j]
@@ -156,14 +171,21 @@ def _build_html_report(
                     f'<td class="mono">{ex}{suf}</td></tr>'
                 )
 
-                dist = (outliers - high).clip(lower=0) + (low - outliers).clip(lower=0)
-                sorted_pos = dist.sort_values(ascending=False).index
-                top_df = df.loc[sorted_pos]
+                pos_s = s.reset_index(drop=True)
+                pos_outliers = pos_s[(pos_s < low) | (pos_s > high)]
+                dist = (pos_outliers - high).clip(lower=0) + (low - pos_outliers).clip(
+                    lower=0
+                )
+                sorted_pos = (
+                    dist.sort_values(ascending=False).head(max_outlier_rows).index
+                )
+
                 ctx_rows = []
-                for r_idx, row_vals in top_df.iterrows():
+                for r_pos in sorted_pos:
+                    r_label = escape(str(orig_index[r_pos]))
                     cells = []
                     for k in range(n_cols):
-                        val_str = escape(str(row_vals.iloc[k]))
+                        val_str = escape(str(df.iloc[r_pos, k]))
                         if k == j:
                             cells.append(
                                 f'<td class="mono cell-highlight"><strong>{val_str}</strong></td>'
@@ -171,19 +193,14 @@ def _build_html_report(
                         else:
                             cells.append(f'<td class="mono">{val_str}</td>')
                     ctx_rows.append(
-                        f"<tr><td><strong>{escape(str(r_idx))}</strong></td>{''.join(cells)}</tr>"
+                        f"<tr><td><strong>{r_label}</strong></td>{''.join(cells)}</tr>"
                     )
 
-                more_note = " (sorted by extremity — scroll table to explore all rows)"
-                outlier_cards_html.append(
-                    f'<div class="dup-card">'
-                    f'<div class="dup-card-header"><span class="badge badge-warn">{escape(str(col))}</span> '
-                    f'<strong>{len(outliers):,} outlier(s)</strong> outside valid IQR fence <code class="mono">{fence_str}</code>{more_note}</div>'
-                    f'<div class="table-scroll outlier-scroll"><table><thead><tr><th>Index</th>{headers_th}</tr></thead>'
-                    f"<tbody>{''.join(ctx_rows)}</tbody></table></div>"
-                    f"</div>"
+                more_note = (
+                    f" (showing top {max_outlier_rows:,} most extreme out of {len(outliers):,} — scroll table)"
+                    if len(outliers) > max_outlier_rows
+                    else " (sorted by extremity — scroll table to explore all rows)"
                 )
-
                 outlier_cards_html.append(
                     f'<div class="dup-card">'
                     f'<div class="dup-card-header"><span class="badge badge-warn">{escape(str(col))}</span> '
@@ -348,13 +365,12 @@ def scan(
     Safe even when the DataFrame contains duplicate column names.
     """
     start_time = time.perf_counter()
-    if exclude is None:
-        exclude = []
-
     if IQR is not None:
         iqr_factor = float(IQR)
     elif iqr is not None:
         iqr_factor = float(iqr)
+    if exclude is None:
+        exclude = []
 
     print("\n⏳ Scanning DataFrame...", end="", flush=True)
     print("\r\033[K" + "=" * 50)

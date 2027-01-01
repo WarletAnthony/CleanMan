@@ -502,3 +502,22 @@ def test_scan_html_report_default_and_disable(tmp_path, monkeypatch):
     bold.scan(df, report=False, open_browser=False)
     bold.scan(df, report="False", open_browser=False)
     assert not default_report.exists()
+
+
+def test_fill_specific_cols():
+    """Verify fill(..., cols=...) only imputes requested columns and leaves others untouched."""
+    df = pd.DataFrame(
+        {
+            "price": [10.0, 20.0, None],
+            "city": ["Hyeres", "Hyeres", None],
+            "other_num": [1.0, 5.0, None],
+        }
+    )
+
+    res = bold.fill(df, cols=["price", "city"])
+    assert res["price"].isna().sum() == 0
+    assert res["price"].iloc[2] == 15.0
+    assert res["city"].isna().sum() == 0
+    assert res["city"].iloc[2] == "Hyeres"
+    # Unselected column must retain its NaN
+    assert res["other_num"].isna().sum() == 1
