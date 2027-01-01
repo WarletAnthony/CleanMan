@@ -521,3 +521,26 @@ def test_fill_specific_cols():
     assert res["city"].iloc[2] == "Hyeres"
     # Unselected column must retain its NaN
     assert res["other_num"].isna().sum() == 1
+
+
+def test_fill_protects_key_and_ref_and_warns_unknown_col(capsys):
+    """Verify fill() protects 'key'/'ref' columns and warns if a requested column does not exist."""
+    df = pd.DataFrame(
+        {
+            "ref": [1.0, 3.0, None],
+            "client_key": [10.0, 30.0, None],
+            "price": [10.0, 20.0, None],
+        }
+    )
+
+    res = bold.fill(df, cols=["price", "pricee"])
+    out = capsys.readouterr().out
+    assert "Column 'pricee' not found" in out
+    assert res["price"].isna().sum() == 0
+    assert res["ref"].isna().sum() == 1
+    assert res["client_key"].isna().sum() == 1
+
+    # Also verify global fill(df) never imputes 'ref' or 'client_key'
+    res_all = bold.fill(df)
+    assert res_all["ref"].isna().sum() == 1
+    assert res_all["client_key"].isna().sum() == 1

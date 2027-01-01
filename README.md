@@ -60,7 +60,7 @@ bold.scan(df)
 
 ---
 
-## 🛠 Core Arsenal ( v1.2.4)
+## 🛠 Core Arsenal ( v1.2.5)
 
 | Command | Role | What It Does |
 | :--- | :--- | :--- |
@@ -211,6 +211,7 @@ bold.join(orders, customers, name1="orders", name2="customers")
 
 ## ⚠️ Limitations
 
+* By default, bold.scan(df) writes audit.html (which contains sample values from your raw data) and opens your browser; pass report=False when auditing sensitive data.
 * `format` and `join` rely on heuristics: always read the reports and keep your raw data.
 * `01/02/2026` is read as 1 February (day first).
 * `text` is meant for real text columns: some symbols are replaced by spaces (`10/20` becomes `10 20`).

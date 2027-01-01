@@ -5,7 +5,7 @@ import pandas as pd
 
 # Column names that clearly represent identifiers/keys and must never be imputed
 _ID_PATTERN = re.compile(
-    r"(^|_)(id|uuid|guid|code|sku|ean|isbn|asin|siret|siren|iban|bic|"
+    r"(^|_)(id|key|ref|uuid|guid|code|sku|ean|isbn|asin|siret|siren|iban|bic|"
     r"postal|zip|cp|phone|tel|mobile|fax|email|mail|token|hash)s?(_|$)"
 )
 
@@ -20,18 +20,24 @@ def fill(
     - Numeric columns (excluding booleans): filled with the median (outlier-resistant).
     - String / object / categorical / boolean columns: filled with the mode (most frequent value).
     - Skips datetime64 columns, 100% empty columns, identifier-like columns, and excluded columns.
-    - When `cols` is provided (str or list of str), only imputes the specified column(s).
+    - When `cols` is provided (str or list of str), only imputes the specified column(s) and warns if any is missing.
     """
     start_time = time.perf_counter()
     result = df.copy()
     if exclude is None:
         exclude = []
 
+    print("\n" + "🩹 === Missing Values Imputation Summary ===")
+
     target_cols: set[str] | None = None
     if cols is not None:
-        target_cols = {cols} if isinstance(cols, str) else set(cols)
+        requested = [cols] if isinstance(cols, str) else list(cols)
+        existing_str = {str(c) for c in result.columns}
+        missing_targets = [c for c in requested if str(c) not in existing_str]
+        for mc in missing_targets:
+            print(f"  ⚠️ Column '{mc}' not found in DataFrame — skipped.")
+        target_cols = {str(c) for c in requested if str(c) in existing_str}
 
-    print("\n" + "🩹 === Missing Values Imputation Summary ===")
     filled_any = False
 
     for idx_col in range(result.shape[1]):
